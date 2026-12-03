@@ -140,6 +140,11 @@ const panels = new Panels(
       return "The hub is not answering.";
     }
   },
+  (agentId, issueId, action) => {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/issues/${issueId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) })
+      .catch(() => {})
+      .then(() => loadDetails());
+  },
 );
 
 /** What villagers are asking right now, in every environment. */

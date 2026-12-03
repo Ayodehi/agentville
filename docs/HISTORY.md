@@ -183,6 +183,11 @@ Claude Code sessions --hooks--> Hub --WebSocket--> Village page (browser)
   - a run answers with a verdict (noteworthy or not, a headline, a summary, a memo for the next run); the hub keeps the result and notifies per the task's setting (when it matters, every run, never), at most 12 notices an hour
   - a task made or reworded after the Mayor read outside sources is held until the user keeps it; reading past results marks the conversation as holding outside material
   - settings: `mayor.tasksEnabled`, `mayor.taskModel`
+- [x] The Tinkerer, the third permanent resident: the issue desk - `hub/tinker.ts`, `hub/issues.ts`, `hub/upkeep.ts`
+  - per environment: `"tinker": { "enabled": true, "model": "...", "watch": true }`; his own tool server (`/tinker`), no connectors, no WebFetch, deny rules for secret-looking files
+  - issues from the user, from villagers (`village_report_issue`) and from the hub (repeated failures, upkeep checks); kept in `tinker-kept/issues.json`
+  - upkeep: hooks, connectors that stopped working (`claude mcp list`, change-based), sign-in ending (the warning Claude Code prints on a resident's run)
+  - left out on purpose: a "newer release" check (the hub makes no outward calls)
 - [ ] Tasks: active hours, drafting from what a run finds, delivery by the Messenger; more residents; acting outside the village
 
 ## Later

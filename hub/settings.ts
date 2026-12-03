@@ -9,18 +9,21 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseMessenger, type MessengerConfig } from "./messenger.ts";
 import { parseMayor, type MayorConfig } from "./residents.ts";
+import { parseTinker, type TinkerConfig } from "./tinker.ts";
 
 export interface Effective {
   /** Whether the village record (journal) is kept. */
   log: boolean;
   mayor: MayorConfig;
   messenger: MessengerConfig;
+  tinker: TinkerConfig;
 }
 
 export interface Overrides {
   log?: boolean;
   mayor?: Record<string, unknown>;
   messenger?: { enabled?: boolean; model?: string; connections?: { slack?: { enabled?: boolean; others?: boolean }; teams?: { enabled?: boolean } } };
+  tinker?: Record<string, unknown>;
 }
 
 export const settingsFile = (configDir: string): string => join(configDir, "agentville", "settings.json");
@@ -48,6 +51,9 @@ export function cleanOverrides(raw: unknown): Overrides {
       // Checked as the config file's block would be, so an unknown connection is refused here and not quietly dropped.
       parseMessenger(value, "settings");
       out.messenger = structuredClone(value) as Overrides["messenger"];
+    } else if (key === "tinker") {
+      parseTinker(value, "settings");
+      out.tinker = { ...(value as Record<string, unknown>) };
     } else {
       throw new Error(`there is no setting called "${key}"`);
     }
@@ -62,6 +68,7 @@ export function mergeSettings(base: Effective, overrides: Overrides, environment
     log: overrides.log ?? base.log,
     mayor: parseMayor({ ...base.mayor, ...overrides.mayor }, environmentId),
     messenger: parseMessenger({ ...base.messenger, ...overrides.messenger, connections }, environmentId),
+    tinker: parseTinker({ ...base.tinker, ...overrides.tinker }, environmentId),
   };
 }
 

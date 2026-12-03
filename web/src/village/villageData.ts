@@ -107,6 +107,8 @@ export const ROADS: Road[] = [
 export const MAYOR_POST = { x: PLAZA.x, y: PLAZA.y - 74 };
 /** The Messenger waits on the main road west of the wellspring, facing the way messages leave. */
 export const MESSENGER_POST = { x: PLAZA.x - 150, y: PLAZA.y + 6 };
+/** The Tinkerer keeps to the road east of the wellspring, where anyone with a problem can find him. */
+export const TINKER_POST = { x: PLAZA.x + 150, y: PLAZA.y + 6 };
 /** Where he runs to when he carries one out: just inside the stone arch at the west end of the road. */
 export const VILLAGE_GATE = { x: 190, y: PLAZA.y + 6 };
 

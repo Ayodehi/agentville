@@ -15,8 +15,9 @@ const two = parseEnvironments({
 test("the config file is read into environments", () => {
   const off = { enabled: false, triageModel: "claude-haiku-5-5", model: "claude-opus-5-5", tools: [], connectors: false, longWaitMinutes: 3, tasksEnabled: true, taskModel: "claude-sonnet-5-5" };
   const noMessenger = { enabled: false, model: "claude-sonnet-5-5", connections: { slack: { enabled: false, others: false }, teams: { enabled: false } } };
-  assert.deepEqual(two[0], { id: "work", name: "Work", configDir: join(homedir(), ".claude-work"), log: true, mayor: off, messenger: noMessenger });
-  assert.deepEqual(two[1], { id: "home", name: "home", configDir: "/opt/claude", log: false, mayor: off, messenger: noMessenger });
+  const noTinker = { enabled: false, model: "claude-opus-5-5", watch: true };
+  assert.deepEqual(two[0], { id: "work", name: "Work", configDir: join(homedir(), ".claude-work"), log: true, mayor: off, messenger: noMessenger, tinker: noTinker });
+  assert.deepEqual(two[1], { id: "home", name: "home", configDir: "/opt/claude", log: false, mayor: off, messenger: noMessenger, tinker: noTinker });
 });
 
 test("a faulty config file says what is wrong", () => {

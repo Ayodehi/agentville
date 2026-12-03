@@ -269,6 +269,23 @@
         width: min(46rem, calc(100vw - 31rem));
       }
       .speech { min-height: 5rem; display: flex; gap: 0.9rem; align-items: flex-start; cursor: pointer; }
+      /* The Tinkerer's issue list. */
+      .issues { list-style: none; margin: 0 0 0.5rem; padding: 0; font-size: 0.8rem; }
+      .issue { margin: 0 0 0.35rem; padding: 0.3rem 0.45rem; border: 1px solid rgba(201, 164, 92, 0.35); border-radius: 4px; }
+      .issue.is-suggested { border-color: #ffd76a; background: rgba(255, 215, 106, 0.07); }
+      .issue.is-resolved { opacity: 0.6; }
+      .issue summary { cursor: pointer; overflow-wrap: anywhere; }
+      .issue summary strong { color: var(--text); font-weight: 600; }
+      .issue .state { margin-right: 0.4rem; padding: 0 0.3rem; border: 1px solid var(--dim); border-radius: 3px; color: var(--dim); font-size: 0.62rem; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: middle; }
+      .issue.is-suggested .state { border-color: #ffd76a; color: #ffd76a; }
+      .issue.is-researching .state { border-color: #8fc7ff; color: #8fc7ff; }
+      .issue small { display: block; margin: 0.15rem 0; color: var(--dim); font-size: 0.7rem; }
+      .issue h4 { margin: 0.4rem 0 0.15rem; color: var(--gold); font-size: 0.7rem; letter-spacing: 0.05em; text-transform: uppercase; }
+      .issue .report { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #d9d0b8; max-height: 7rem; overflow-y: auto; }
+      .issue .hint { margin: 0.3rem 0 0; color: var(--dim); font-size: 0.7rem; }
+      .issue .choices { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+      .issue button { padding: 0.1rem 0.5rem; background: rgba(8, 10, 30, 0.6); border: 1px solid var(--gold); border-radius: 4px; color: var(--text); font: inherit; font-size: 0.74rem; cursor: pointer; }
+      .issue button:disabled { opacity: 0.5; cursor: default; }
       /* What the villager is asking, answered here or in its terminal. */
       .asking { margin-top: 0.5rem; max-height: 46vh; overflow-y: auto; }
       .ask { margin: 0 0 0.4rem; padding: 0.45rem 0.6rem; border: 1px solid #ffd76a; border-radius: 4px; background: rgba(255, 215, 106, 0.08); }

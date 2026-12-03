@@ -5,9 +5,10 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { parseMessenger } from "../hub/messenger.ts";
 import { clerkMayCall, parseMayor } from "../hub/residents.ts";
+import { parseTinker } from "../hub/tinker.ts";
 import { cleanOverrides, EnvironmentSettings, mergeSettings, settingsFile, type Effective } from "../hub/settings.ts";
 
-const base = (mayor: unknown = { enabled: true, model: "from-file" }): Effective => ({ log: true, mayor: parseMayor(mayor, "a"), messenger: parseMessenger({ enabled: true }, "a") });
+const base = (mayor: unknown = { enabled: true, model: "from-file" }): Effective => ({ log: true, mayor: parseMayor(mayor, "a"), messenger: parseMessenger({ enabled: true }, "a"), tinker: parseTinker(undefined, "a") });
 
 function store(): { dir: string; file: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "agentville-settings-"));

@@ -15,7 +15,7 @@ import { flashPortal, lightPortal } from "./portal.ts";
 import { pickCharacter, residentRole, teleports } from "./roster.ts";
 import { labelOf } from "../../../shared/names.ts";
 import { firstFree, helperSpot } from "./spots.ts";
-import { MAYOR_POST, MESSENGER_POST, PLAZA, STROLL_SPOTS, VILLAGE_GATE, type BuildingId } from "./villageData.ts";
+import { MAYOR_POST, MESSENGER_POST, TINKER_POST, PLAZA, STROLL_SPOTS, VILLAGE_GATE, type BuildingId } from "./villageData.ts";
 import { newStroll, stepStroll, type Stroll } from "./wander.ts";
 import { FAR_PORTAL_MS, NEAR_PORTAL_MS, warpAt, worthWarping } from "./warp.ts";
 import type { WalkGrid } from "./walkGrid.ts";
@@ -302,7 +302,7 @@ export class Residents {
     const held = resident.errandHeld?.building ?? null;
     const building = visiting ? null : held;
     const key = visiting ? `visit:${visited!.agent.id}` : (building ?? "post");
-    const spot = visiting ? helperSpot(visited!.mover.target, 1) : building ? this.spots.claim(agent.id, building) : MAYOR_POST;
+    const spot = visiting ? helperSpot(visited!.mover.target, 1) : building ? this.spots.claim(agent.id, building) : residentRole(agent) === "tinker" ? TINKER_POST : MAYOR_POST;
     const moved = Math.hypot(spot.x - mover.target.x, spot.y - mover.target.y) > 24;
     if (resident.errand !== key || (visiting && moved)) {
       resident.errand = key;
@@ -519,7 +519,7 @@ export class Residents {
       start = helperSpot(parent.mover, slot);
       resident.decision.committed = "party";
     } else if (agent.kind === "resident") {
-      start = residentRole(agent) === "messenger" ? MESSENGER_POST : MAYOR_POST;
+      start = residentRole(agent) === "messenger" ? MESSENGER_POST : residentRole(agent) === "tinker" ? TINKER_POST : MAYOR_POST;
       resident.errand = "post";
       resident.mover.direction = "down";
     } else if (announce) {

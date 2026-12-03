@@ -5,6 +5,27 @@ Notable changes to Agentville. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The Tinkerer, a third permanent resident and the village's issue desk. Off
+  until switched on in Settings, per environment.
+  - Issues reach him from you (tell him in the village), from a villager (a
+    new tool, `village_report_issue`, offered to sessions where he lives), and
+    from the village itself.
+  - He keeps a list (open, looking into it, fix suggested, resolved), shown in
+    his status window with what he found and what he suggests. He researches
+    read-only: the villager's recent conversation, the village record, the
+    folder of the session with the issue, Agentville's own code, and web
+    search. Files that usually hold secrets are denied to him.
+  - A fix for a villager is drafted for you to send. He never edits, runs or
+    sends anything himself.
+  - Upkeep checks a few times a day and on demand: hooks missing, out of date
+    or pointing at another copy; a connector that worked and has stopped; the
+    sign-in about to end. Each is raised once and closes itself when the check
+    passes.
+  - Where he keeps watch, a villager failing three times in five minutes
+    becomes an issue for him instead of a note to the Mayor.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added

@@ -88,6 +88,23 @@ drafts or changes anything, including the Mayor's own tools for doing so.
 **Messages to other agents.** The Mayor can only draft. A draft is sent, as
 your message, when you press Send on it.
 
+**The Tinkerer** reads more than the other residents and can do less. He may
+read, and only read, the village record, Agentville's own folder, and the
+folder of a session that has an unresolved issue (at most eight at a time;
+the folder stops being his when the issue is resolved or removed). Inside
+those folders, files that usually hold secrets are denied to him by Claude
+Code's own permission rules: `.env` files, keys and certificates, credentials
+files, `.ssh`, `.aws`, `.npmrc`, this folder's pairing key and local config.
+That list is a list of names, not a guarantee: a secret kept in an ordinary
+source file is readable to him. He has no connectors, cannot fetch a web page
+of his choosing, cannot edit or run anything, and cannot answer a permission
+prompt. He can search the web, so the words of a search reach the search
+provider; he is told not to put your code in one. Once he has searched, what
+he writes in an issue, and any draft, is marked as written after reading the
+web. A fix for a villager is a draft, sent as your message when you press
+Send. An issue report from a villager is given to him as information, not
+instruction, and he looks into at most six an hour unprompted.
+
 **The Messenger** can send without asking only to you, on Slack, to the one
 account you confirmed is yours. He can only propose the account Slack itself
 reports the connector is signed in as, and such a message may carry nothing
@@ -127,8 +144,10 @@ login only.
   the call ended and, for a failure or a short answer that reads like one, up
   to 200 characters of it. That text is the connector's and is given to the
   Mayor as information, like the rest of a lookup.
-- **A model reads your data.** The Mayor's clerk, his tasks and the Messenger
-  send what they read to the model provider, as any Claude Code session does.
+- **A model reads your data.** The Mayor's clerk, his tasks, the Messenger and
+  the Tinkerer send what they read to the model provider, as any Claude Code
+  session does. For the Tinkerer that includes files from a project folder
+  with an open issue.
 - **Prompt injection is reduced, not removed.** A message written to mislead
   an agent can still shape what a resident tells you or drafts. That is why
   nothing leaves without your approval, and why you should read a draft before

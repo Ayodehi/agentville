@@ -27,6 +27,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseMessenger, type MessengerConfig } from "./messenger.ts";
+import { parseTinker, type TinkerConfig } from "./tinker.ts";
 import { parseMayor, type MayorConfig } from "./residents.ts";
 
 export interface Environment {
@@ -40,6 +41,8 @@ export interface Environment {
   mayor: MayorConfig;
   /** The permanent resident who carries messages out; off unless enabled, and with no connections unless they are switched on. */
   messenger: MessengerConfig;
+  /** The permanent resident issues are reported to; off unless enabled. */
+  tinker?: TinkerConfig;
 }
 
 /** A folder as shown to the user: with ~ for their home folder. */
@@ -59,12 +62,12 @@ export function parseEnvironments(raw: unknown): Environment[] {
   if (!Array.isArray(list) || list.length === 0) throw new Error('"environments" must be a non-empty list');
   const seen = new Set<string>();
   return list.map((entry: Record<string, unknown>, index) => {
-    const { id, name, configDir, log, mayor, messenger } = entry ?? {};
+    const { id, name, configDir, log, mayor, messenger, tinker } = entry ?? {};
     if (typeof id !== "string" || !/^[a-z0-9-]+$/.test(id)) throw new Error(`environment ${index + 1}: "id" must be lower-case letters, digits or hyphens`);
     if (seen.has(id)) throw new Error(`environment id "${id}" is used twice`);
     seen.add(id);
     if (typeof configDir !== "string" || !configDir) throw new Error(`environment "${id}": "configDir" is required`);
-    return { id, name: typeof name === "string" && name ? name : id, configDir: expand(configDir), log: log !== false, mayor: parseMayor(mayor, id), messenger: parseMessenger(messenger, id) };
+    return { id, name: typeof name === "string" && name ? name : id, configDir: expand(configDir), log: log !== false, mayor: parseMayor(mayor, id), messenger: parseMessenger(messenger, id), tinker: parseTinker(tinker, id) };
   });
 }
 
