@@ -72,3 +72,11 @@ test("a plain tap is a tap", () => {
   assert.equal(g.mayTap(), true);
 });
 
+test("a mouse press after a pinch starts a fresh gesture that can click", () => {
+  const g = new Gesture();
+  g.down(1);
+  g.down(2);
+  g.down(1); // the scene reports a mouse press as one finger
+  assert.equal(g.mayTap(), true);
+});
+

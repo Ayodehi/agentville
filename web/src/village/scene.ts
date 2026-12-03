@@ -164,7 +164,9 @@ export class VillageScene extends Phaser.Scene {
     });
 
     // A second finger makes the gesture a pinch until every finger is up; the first finger down alone starts a new one.
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      // A mouse is pointers[0], not one of the finger slots: a press with it always starts a fresh gesture.
+      if (!pointer.wasTouch) return this.gesture.down(1);
       this.gesture.down([this.input.pointer1, this.input.pointer2].filter((p) => p?.isDown).length);
     });
 
@@ -207,6 +209,7 @@ export class VillageScene extends Phaser.Scene {
         });
         return;
       }
+      this.cancelPendingDeselect();
       this.onPick?.(picked);
     });
 
@@ -257,7 +260,7 @@ export class VillageScene extends Phaser.Scene {
         d: Phaser.Input.Keyboard.KeyCodes.D,
       }) as NonNullable<typeof this.keys>;
       keyboard.on("keydown-G", () => this.toggleWalkGrid());
-      keyboard.on("keydown-ZERO", () => this.fitToScreen(true));
+      keyboard.on("keydown-ZERO", () => this.overview());
       keyboard.on("keydown-PLUS", () => this.zoomAt(camera.width / 2, camera.height / 2, camera.zoom * 1.2));
       keyboard.on("keydown-MINUS", () => this.zoomAt(camera.width / 2, camera.height / 2, camera.zoom / 1.2));
     }
@@ -269,6 +272,12 @@ export class VillageScene extends Phaser.Scene {
     this.minZoom = Math.max(camera.width / WORLD.width, camera.height / WORLD.height);
     if (reset || camera.zoom < this.minZoom) camera.setZoom(this.minZoom);
     if (reset) camera.centerOn(WORLD.width / 2, WORLD.height / 2);
+  }
+
+  /** A choice made since a tap on empty ground wins over that tap's waiting deselect. */
+  cancelPendingDeselect(): void {
+    this.pendingDeselect?.remove();
+    this.pendingDeselect = null;
   }
 
   /** Stop following, and stop any zoom still easing in from follow(), so a zoom by hand is not overwritten. */
@@ -339,6 +348,7 @@ export class VillageScene extends Phaser.Scene {
     // Fully zoomed out the camera cannot move, so step in far enough to centre on them.
     const camera = this.cameras.main;
     const enough = this.minZoom * 1.45;
+    this.tweens.killTweensOf(camera);
     if (id && camera.zoom < enough) this.tweens.add({ targets: camera, zoom: enough, duration: 450, ease: "Sine.easeOut" });
   }
 

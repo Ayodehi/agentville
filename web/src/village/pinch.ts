@@ -43,10 +43,10 @@ export interface Tap {
   y: number;
 }
 
-/** Whether a tap is the second of a double tap: soon after the first, and close to it. */
 /** How long after a tap a second one makes a double tap. */
 export const DOUBLE_TAP_MS = 350;
 
+/** Whether a tap is the second of a double tap: soon after the first, and close to it. */
 export function isDoubleTap(first: Tap | null, second: Tap): boolean {
   return first !== null && second.at - first.at <= DOUBLE_TAP_MS && Math.hypot(second.x - first.x, second.y - first.y) <= 40;
 }
