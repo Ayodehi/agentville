@@ -30,8 +30,13 @@ const game = new Phaser.Game({
 // side panel comes and goes: the canvas follows it at once. The camera keeps its
 // zoom and place; nothing is reloaded, so the selection and anything half-typed stay.
 const gameEl = document.getElementById("game")!;
-new ResizeObserver(() => game.scale.refresh()).observe(gameEl);
-window.visualViewport?.addEventListener("resize", () => game.scale.refresh());
+// refresh() alone re-sends the size it already had: the parent's box is read only by getParentBounds().
+const refit = (): void => {
+  game.scale.getParentBounds();
+  game.scale.refresh();
+};
+new ResizeObserver(refit).observe(gameEl);
+window.visualViewport?.addEventListener("resize", refit);
 
 // For debugging and for scripts/shot.ts, which exports the map as a layout reference.
 const sound = new Soundscape();
@@ -304,7 +309,11 @@ narrow.addEventListener("change", () => {
 });
 
 function select(id: string | null, moveCamera: boolean): void {
-  if (id !== selected && narrow.matches) panelsEl.scrollTop = 0;
+  // A new resident's dialogue comes first in the narrow layout, so that is where it opens, now or after the next fold.
+  if (id !== selected) {
+    panelScroll.narrow = 0;
+    if (narrow.matches) panelsEl.scrollTop = 0;
+  }
   if (id !== selected) details = null;
   if (id !== selected) history = [];
   if (id !== selected && id !== null) sound.play("select");
@@ -316,15 +325,23 @@ function select(id: string | null, moveCamera: boolean): void {
 }
 
 // "N waiting on you" takes you to each of them in turn: on a phone it is the quickest way to whoever needs you.
+// These buttons let go of the keyboard after a click, as the help button does: otherwise Space presses them again.
 waitingEl.addEventListener("click", () => {
+  waitingEl.blur();
   const waitingIds = [...agents.values()].filter((agent) => agent.status === "waiting").sort((a, b) => a.startedAt - b.startedAt).map((agent) => agent.id);
   select(cycle(waitingIds, selected), true);
 });
-document.getElementById("back")!.addEventListener("click", () => select(null, false));
+const backEl = document.getElementById("back")!;
+backEl.addEventListener("click", () => {
+  backEl.blur();
+  select(null, false);
+});
 
 // On touch screens: zoom buttons, since a pinch on a cheap panel can stutter.
 document.getElementById("zoom")!.addEventListener("click", (event) => {
-  const which = (event.target as HTMLElement).closest("button")?.dataset.zoom;
+  const button = (event.target as HTMLElement).closest("button");
+  button?.blur();
+  const which = button?.dataset.zoom;
   if (which === "in") scene()?.zoomBy(1.4);
   else if (which === "out") scene()?.zoomBy(1 / 1.4);
   else if (which === "fit") scene()?.overview();

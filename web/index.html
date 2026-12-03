@@ -349,11 +349,12 @@
        * camera, the scroll and a half-typed reply all stay where they were.
        * Wide windows (1100px and up) keep the layout above, unchanged.
        */
-      :root { --top: calc(2.9rem + env(safe-area-inset-top, 0px)); --side: min(26rem, 46vw); --strip: 32dvh; }
+      /* Tall enough for 44px touch targets plus the header's padding and border. */
+      :root { --top: calc(44px + 0.6rem + 3px + env(safe-area-inset-top, 0px)); --side: min(26rem, 46vw); --strip: 32dvh; }
       #back { display: none; }
       @media (max-width: 1099px) {
         header {
-          height: var(--top); align-items: center; gap: 0.9rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+          height: var(--top); align-items: center; gap: 0.9rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: none;
           padding: calc(0.3rem + env(safe-area-inset-top, 0px)) max(0.8rem, env(safe-area-inset-right, 0px)) 0.3rem max(0.8rem, env(safe-area-inset-left, 0px));
         }
         header button, header a { min-height: 44px; display: inline-flex; align-items: center; }
@@ -410,6 +411,8 @@
       @media (pointer: coarse) {
         #hint { display: none; }
         #zoom { position: fixed; z-index: 2; left: max(0.6rem, env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 0.5rem; }
+        /* Wide: the party window sits at the left edge, so the buttons go bottom-left, where the hint was. */
+        @media (min-width: 1100px) { #zoom { top: auto; bottom: max(1rem, env(safe-area-inset-bottom, 0px)); transform: none; flex-direction: row; } }
         #zoom button { min-width: 52px; min-height: 52px; padding: 0 0.6rem; border: 2px solid var(--gold); border-radius: 10px; background: rgba(20, 18, 31, 0.82); color: var(--gold); font: inherit; font-size: 1.4rem; font-weight: bold; cursor: pointer; touch-action: manipulation; }
         #zoom button[data-zoom="fit"] { font-size: 0.95rem; }
       }

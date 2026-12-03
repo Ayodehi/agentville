@@ -44,6 +44,29 @@ export interface Tap {
 }
 
 /** Whether a tap is the second of a double tap: soon after the first, and close to it. */
+/** How long after a tap a second one makes a double tap. */
+export const DOUBLE_TAP_MS = 350;
+
 export function isDoubleTap(first: Tap | null, second: Tap): boolean {
-  return first !== null && second.at - first.at <= 350 && Math.hypot(second.x - first.x, second.y - first.y) <= 40;
+  return first !== null && second.at - first.at <= DOUBLE_TAP_MS && Math.hypot(second.x - first.x, second.y - first.y) <= 40;
 }
+
+/**
+ * Tells a tap from the end of a pinch. A gesture with a second finger in it is
+ * a pinch until a finger next goes down alone, so no lift in it is a tap: when
+ * both fingers lift together, Phaser marks both up before sending either event,
+ * and what is still down cannot be trusted.
+ */
+export class Gesture {
+  private multi = false;
+  /** A finger went down; `down` counts the fingers down now, this one included. */
+  down(down: number): void {
+    if (down >= 2) this.multi = true;
+    else if (down === 1) this.multi = false;
+  }
+  /** Whether a finger lifting now can be a tap. */
+  mayTap(): boolean {
+    return !this.multi;
+  }
+}
+

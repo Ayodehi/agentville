@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDoubleTap, pinchStep } from "../web/src/village/pinch.ts";
+import { Gesture, isDoubleTap, pinchStep } from "../web/src/village/pinch.ts";
 
 test("spreading two fingers to twice the distance doubles the zoom, about the point between them", () => {
   const step = pinchStep({ ax: 100, ay: 200, bx: 200, by: 200 }, { ax: 50, ay: 200, bx: 250, by: 200 }, 1.5);
@@ -40,3 +40,35 @@ test("a double tap is two taps close together in time and place", () => {
   assert.equal(isDoubleTap(first, { at: 1100, x: 200, y: 100 }), false);
   assert.equal(isDoubleTap(null, { at: 1100, x: 100, y: 100 }), false);
 });
+
+test("lifting both fingers of a pinch in one event is never a tap, whatever Phaser says is still down", () => {
+  const g = new Gesture();
+  g.down(1);
+  g.down(2);
+  // Phaser marks both pointers up before dispatching, so both POINTER_UPs see nothing down.
+  assert.equal(g.mayTap(), false);
+  assert.equal(g.mayTap(), false);
+});
+
+test("a pinch with one finger held still, then lifted, is not a tap", () => {
+  const g = new Gesture();
+  g.down(1); // the anchored finger
+  g.down(2); // the moving one
+  assert.equal(g.mayTap(), false); // moving finger up
+  assert.equal(g.mayTap(), false); // anchored finger up, moved under 5px
+});
+
+test("the next single finger after a pinch starts a fresh gesture that can tap", () => {
+  const g = new Gesture();
+  g.down(1);
+  g.down(2);
+  g.down(1);
+  assert.equal(g.mayTap(), true);
+});
+
+test("a plain tap is a tap", () => {
+  const g = new Gesture();
+  g.down(1);
+  assert.equal(g.mayTap(), true);
+});
+
