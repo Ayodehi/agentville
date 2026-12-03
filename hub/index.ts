@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +53,7 @@ import { clip } from "../shared/describe.ts";
 import { connectorFindings, hookFindings, listConnectors, signInFindings, type ConnectorState } from "./upkeep.ts";
 import { signInWarnings } from "./residents.ts";
 import { KEY_HEADER, keyMatches, loadKey } from "./pageKey.ts";
-import { isLoopback, lanSetting, loadViewKey, viewerDecision, type ViewerRequest } from "./access.ts";
+import { isLoopback, lanSetting, loadViewKey, splitTarget, viewerDecision, type ViewerRequest } from "./access.ts";
 import { networkInterfaces } from "node:os";
 
 const HUB_VERSION = "1.1.0";
@@ -82,9 +82,22 @@ const askWaiters = new Map<string, { res: ServerResponse; timer: NodeJS.Timeout 
 /** Pairs a browser with this hub: without it a request may look, but not answer or change anything. */
 const pageKey = loadKey();
 /** This machine's own network addresses: the only names, besides those given in AGENTVILLE_LAN_NAMES, a viewer may use for it. */
+// Asked for on every request from another screen, each module and sprite of a page load, so kept for a few seconds.
+let addressCache = { at: 0, list: [] as string[] };
 function lanAddresses(): string[] {
-  return Object.values(networkInterfaces()).flatMap((list) => (list ?? []).filter((entry) => !entry.internal).map((entry) => entry.address.toLowerCase()));
+  if (Date.now() - addressCache.at > 5000) {
+    addressCache = { at: Date.now(), list: Object.values(networkInterfaces()).flatMap((list) => (list ?? []).filter((entry) => !entry.internal).map((entry) => entry.address.toLowerCase())) };
+  }
+  return addressCache.list;
 }
+/** The folders outside web/ the page imports from, as Vite names them under /@fs/: the only ones a viewer may read there. */
+const viewerFsRoots = ["../shared", "../node_modules"].flatMap((relative) => {
+  try {
+    return [`${realpathSync(fileURLToPath(new URL(relative, import.meta.url)))}/`];
+  } catch {
+    return [];
+  }
+});
 type Environment = (typeof environments)[number];
 /** What is in force for each environment: agentville.local.json with the Settings panel's changes laid over it. */
 const settings = new Map(environments.map((environment) => [environment.id, new EnvironmentSettings(settingsFile(stateDirOf(environment)), { log: environment.log, mayor: environment.mayor, messenger: environment.messenger, tinker: environment.tinker ?? parseTinker(undefined, environment.id) }, environment.id)]));
@@ -1488,16 +1501,17 @@ http.on("request", (req, res) => {
 });
 
 /** A request from another machine, put to the viewer rules in access.ts. */
+// The path is taken as sent, not parsed into a URL: it is judged exactly as it will be served, and nothing in it can make the parse throw.
 function asViewer(req: IncomingMessage, upgrade: boolean): ViewerRequest {
-  const url = new URL(req.url ?? "/", "http://hub");
-  return { method: req.method, path: url.pathname, query: url.searchParams, host: req.headers.host, origin: req.headers.origin, cookie: req.headers.cookie, upgrade };
+  const { path, query } = splitTarget(req.url);
+  return { method: req.method, path, query, host: req.headers.host, origin: req.headers.origin, cookie: req.headers.cookie, upgrade };
 }
 
 function route(req: IncomingMessage, res: ServerResponse): void {
   const path = req.url?.split("?")[0];
   if (!isLoopback(req.socket.remoteAddress)) {
     // Another screen on the network: it may read, and nothing else.
-    const decision = viewerDecision(asViewer(req, false), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH);
+    const decision = viewerDecision(asViewer(req, false), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH, viewerFsRoots);
     if (decision.kind === "deny" || fromAnotherSite(req, path === "/view" ? "/" : path)) {
       req.resume();
       return void res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden. This screen can watch the village only through the link `npm run view` prints.");
@@ -1876,11 +1890,21 @@ if (lan.enabled) {
   });
 }
 
+/** Sockets from another screen: they are sent the village, and nothing they say is acted on. */
+const viewerSockets = new WeakSet<WebSocket>();
+
 http.on("upgrade", (req, socket, head) => {
   if (!isLoopback(req.socket.remoteAddress)) {
-    // Another screen may follow the village, with the view key, and nothing else.
-    if (viewerDecision(asViewer(req, true), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH).kind !== "read") return void socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
-    return wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));
+    // Another screen may follow the village, with the view key, and nothing else. Nothing from the network may take the hub down.
+    try {
+      if (viewerDecision(asViewer(req, true), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH, viewerFsRoots).kind !== "read") return void socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+      return wss.handleUpgrade(req, socket, head, (ws) => {
+        viewerSockets.add(ws);
+        wss.emit("connection", ws);
+      });
+    } catch {
+      return void socket.destroy();
+    }
   }
   if (req.url !== WS_PATH) return; // leave other upgrades (Vite HMR) alone
   if (!hostAllowed(req) || !originAllowed(req)) {
@@ -1895,6 +1919,7 @@ wss.on("connection", (ws) => {
   ws.on("error", () => ws.terminate());
   // The one thing a page says over this connection: whether it will show notifications.
   ws.on("message", (data) => {
+    if (viewerSockets.has(ws)) return;
     try {
       const said = JSON.parse(String(data)) as { type?: unknown; on?: unknown };
       if (said.type !== "notifier") return;

@@ -67,8 +67,11 @@ export function loadViewKey(file = VIEW_KEY_FILE, fresh = false): string {
 }
 
 function same(given: string | null | undefined, key: string): boolean {
-  if (typeof given !== "string" || given.length !== key.length) return false;
-  return timingSafeEqual(Buffer.from(given), Buffer.from(key));
+  if (typeof given !== "string") return false;
+  // Compared as bytes: a string of the right length with a character outside ASCII is longer in bytes, and timingSafeEqual throws on that.
+  const a = Buffer.from(given);
+  const b = Buffer.from(key);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** The view key a request's cookies carry, if any. */
@@ -96,21 +99,41 @@ export const viewLinks = (addresses: string[], port: number, key: string): strin
  * more than read (the wake-up hook's wait, the Settings panel, which can start
  * a tool search, and the tool servers).
  */
-const VIEWER_READS: RegExp[] = [
+/** The hub's own answers. GET only: HEAD on these would fall through to the page instead. */
+const VIEWER_API: RegExp[] = [/^\/state$/, /^\/health$/, /^\/agents\/[^/]+\/(details|conversation|history)$/];
+/** The page and its files. */
+const VIEWER_FILES: RegExp[] = [
   /^\/$/,
   /^\/(index|feed|sounds)\.html$/,
-  /^\/state$/,
-  /^\/health$/,
-  /^\/agents\/[^/]+\/(details|conversation|history)$/,
-  // The page's own code and art, as Vite serves it; its file-system rules still apply.
-  /^\/(src|village|@vite|@fs|@id|node_modules)\//,
+  // The page's own code and art, as Vite serves it.
+  /^\/(src|village|@vite|@id|node_modules)\//,
   /^\/[a-z0-9-]+\.(png|svg|ico|webmanifest)$/,
 ];
+/** Vite queries that hand over a file as text or a URL, rather than as the module the page imports. */
+const VIEWER_REFUSED_QUERIES = ["raw", "url", "inline", "worker", "sharedworker"];
 
-export function viewerMayRead(method: string | undefined, path: string): boolean {
+/**
+ * Whether a viewer may read this path. `path` is exactly what will be served,
+ * undecoded, so it is judged as it is: anything that could mean something else
+ * once decoded or normalised (dot segments, encoded slashes, dots or
+ * backslashes, a leading `//`) is refused. `/@fs/` is allowed only under the
+ * folders the page imports from (`fsRoots`, absolute paths ending in `/`).
+ */
+export function viewerMayRead(method: string | undefined, path: string, query: URLSearchParams = new URLSearchParams(), fsRoots: string[] = []): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
-  if (path.includes("..") || path.startsWith("/__")) return false;
-  return VIEWER_READS.some((pattern) => pattern.test(path));
+  if (path.startsWith("//") || path.startsWith("/__") || path.includes("\\") || /%(2e|2f|5c)/i.test(path)) return false;
+  if (path.split("/").some((segment) => segment === "." || segment === "..")) return false;
+  if (VIEWER_REFUSED_QUERIES.some((name) => query.has(name))) return false;
+  if (VIEWER_API.some((pattern) => pattern.test(path))) return method === "GET";
+  if (path.startsWith("/@fs/")) return fsRoots.some((root) => path.slice("/@fs".length).startsWith(root));
+  return VIEWER_FILES.some((pattern) => pattern.test(path));
+}
+
+/** A request's path and query as sent: nothing decoded or normalised, so the path is judged as it will be served. */
+export function splitTarget(target: string | undefined): { path: string; query: URLSearchParams } {
+  const raw = target ?? "/";
+  const mark = raw.indexOf("?");
+  return mark === -1 ? { path: raw, query: new URLSearchParams() } : { path: raw.slice(0, mark), query: new URLSearchParams(raw.slice(mark + 1)) };
 }
 
 /** Whether a viewer addressed this machine by one of its own names: anything else may be a DNS-rebinding page. */
@@ -124,7 +147,7 @@ export function viewerHostAllowed(host: string | undefined, port: number, addres
 
 export interface ViewerRequest {
   method: string | undefined;
-  /** The path, without the query. */
+  /** The path as sent, without the query: not decoded or normalised, since that is what gets served. */
   path: string;
   query: URLSearchParams;
   host: string | undefined;
@@ -147,7 +170,7 @@ export type ViewerDecision =
  * unless LAN view is on, the machine was addressed by its own name, the request
  * did not come from another site, it carries the view key, and it is a read.
  */
-export function viewerDecision(request: ViewerRequest, lan: LanView, viewKey: string, port: number, addresses: string[], wsPath: string): ViewerDecision {
+export function viewerDecision(request: ViewerRequest, lan: LanView, viewKey: string, port: number, addresses: string[], wsPath: string, fsRoots: string[] = []): ViewerDecision {
   const deny = { kind: "deny" } as const;
   if (!lan.enabled) return deny;
   if (!viewerHostAllowed(request.host, port, addresses, lan.names)) return deny;
@@ -158,5 +181,5 @@ export function viewerDecision(request: ViewerRequest, lan: LanView, viewKey: st
   }
   if (!same(viewKeyOf(request.cookie), viewKey)) return deny;
   if (request.upgrade) return request.method === "GET" && request.path === wsPath ? { kind: "read" } : deny;
-  return viewerMayRead(request.method, request.path) ? { kind: "read" } : deny;
+  return viewerMayRead(request.method, request.path, request.query, fsRoots) ? { kind: "read" } : deny;
 }

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isLoopback, lanSetting, loadViewKey, viewCookie, viewerDecision, viewerHostAllowed, viewerMayRead, viewKeyOf, viewLinks, type LanView, type ViewerRequest } from "../hub/access.ts";
+import { isLoopback, lanSetting, loadViewKey, splitTarget, viewCookie, viewerDecision, viewerHostAllowed, viewerMayRead, viewKeyOf, viewLinks, type LanView, type ViewerRequest } from "../hub/access.ts";
 
 const KEY = "a".repeat(48);
 const PAGE_KEY = "b".repeat(48);
@@ -12,11 +12,13 @@ const ADDRESSES = ["192.168.1.20", "fe80::1"];
 const LAN: LanView = { enabled: true, address: "0.0.0.0", names: ["macbook.local"] };
 
 /** A request from a phone that has the view key, unless told otherwise. */
+// Split as the hub does: the path as sent, never normalised, so these tests see what the hub sees.
 function request(method: string, url: string, extra: Partial<ViewerRequest> = {}): ViewerRequest {
-  const parsed = new URL(url, "http://hub");
-  return { method, path: parsed.pathname, query: parsed.searchParams, host: "192.168.1.20:4747", origin: undefined, cookie: `agentville-view=${KEY}`, ...extra };
+  const { path, query } = splitTarget(url);
+  return { method, path, query, host: "192.168.1.20:4747", origin: undefined, cookie: `agentville-view=${KEY}`, ...extra };
 }
-const decide = (req: ViewerRequest, lan = LAN): string => viewerDecision(req, lan, KEY, PORT, ADDRESSES, "/ws").kind;
+const FS_ROOTS = ["/repo/shared/", "/repo/node_modules/"];
+const decide = (req: ViewerRequest, lan = LAN): string => viewerDecision(req, lan, KEY, PORT, ADDRESSES, "/ws", FS_ROOTS).kind;
 
 /** Every route in hub/index.ts that answers, approves, sends, changes or does more than read. */
 const MUTATING: Array<[string, string]> = [
@@ -138,3 +140,61 @@ test("the view key is kept private, and --new replaces it", () => {
   assert.deepEqual(viewLinks(["192.168.1.20", "fe80::1"], 4747, second), [`http://192.168.1.20:4747/view?key=${second}`, `http://[fe80::1]:4747/view?key=${second}`]);
   assert.match(viewCookie(second), /^agentville-view=[a-f0-9]{48}; Path=\/;/);
 });
+
+test("a path is judged as it will be served: encoded and dot segments, backslashes and a leading // are refused", () => {
+  for (const path of [
+    "/src/../data/page-key",
+    "/src/%2e%2e%2f%2e%2e%2fdata/page-key",
+    "/src/%2E%2E/data/page-key",
+    "/src/..%2fdata/page-key",
+    "/src/..%5cdata",
+    "/src/..\\data",
+    "/src/./villagePage.ts",
+    "//x/state",
+    "//",
+  ]) {
+    assert.equal(decide(request("GET", path)), "deny", path);
+  }
+});
+
+test("a target that would not parse as a URL is refused, not thrown on", () => {
+  for (const target of ["//", "//:", "http://[", "/%", "/state?%zz"]) {
+    assert.doesNotThrow(() => decide(request("GET", target)), target);
+    assert.equal(decide(request("GET", target, { upgrade: true })), "deny", target);
+  }
+});
+
+test("a key of the right length with a character outside ASCII is refused, not thrown on", () => {
+  const odd = `${"a".repeat(47)}\u00e9`;
+  assert.equal(odd.length, KEY.length);
+  assert.doesNotThrow(() => decide(request("GET", "/state", { cookie: `agentville-view=${odd}` })));
+  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view=${odd}` })), "deny");
+  assert.equal(decide(request("GET", "/ws", { cookie: `agentville-view=${odd}`, upgrade: true })), "deny");
+  assert.equal(decide(request("GET", `/view?key=${encodeURIComponent(odd)}`, { cookie: undefined })), "deny");
+});
+
+test("/@fs/ is open only under the folders the page imports from", () => {
+  assert.equal(decide(request("GET", "/@fs/repo/shared/events.ts")), "read");
+  assert.equal(decide(request("GET", "/@fs/repo/node_modules/phaser/dist/phaser.js")), "read");
+  for (const path of ["/@fs/repo/data/page-key", "/@fs/etc/passwd", "/@fs/repo/sharedfoo/x.ts", "/@fs/repo/hub/index.ts"]) {
+    assert.equal(decide(request("GET", path)), "deny", path);
+  }
+});
+
+test("Vite queries that hand a file over as text or a URL are refused", () => {
+  for (const query of ["raw", "url", "inline", "worker", "sharedworker", "import&raw"]) {
+    assert.equal(decide(request("GET", `/src/villagePage.ts?${query}`)), "deny", query);
+    assert.equal(decide(request("GET", `/@fs/repo/shared/events.ts?${query}`)), "deny", query);
+  }
+  assert.equal(decide(request("GET", "/src/villagePage.ts?import")), "read");
+  assert.equal(decide(request("GET", "/node_modules/.vite/deps/phaser.js?v=1234abcd")), "read");
+});
+
+test("the hub's own answers are GET only: HEAD would fall through to the page", () => {
+  for (const path of ["/state", "/health", "/agents/s1/details", "/agents/s1/conversation", "/agents/s1/history"]) {
+    assert.equal(decide(request("HEAD", path)), "deny", path);
+    assert.equal(decide(request("GET", path)), "read", path);
+  }
+  assert.equal(decide(request("HEAD", "/index.html")), "read");
+});
+
