@@ -300,7 +300,7 @@ export class Panels {
       ...(messenger ? this.messengerSections(details) : []),
       ...(details?.manage ? this.manageSection(agent, details.manage) : []),
       ...(tinker ? this.issueSections(agent, details?.issues ?? []) : []),
-      ...(agent.kind === "resident" && !messenger && !tinker ? [el("h3", "", "Briefing"), marked("briefing", details?.briefing || "Nothing to report yet. Ask me about any villager.")] : []),
+      ...(agent.kind === "resident" && !messenger && !tinker ? [el("h3", "", "My briefing"), marked("briefing", details?.briefing || "Nothing to report yet. Ask me about any villager.")] : []),
       ...(agent.kind === "resident" && details?.proposedNotes !== undefined ? [this.proposal(agent, details.proposedNotes)] : []),
       ...(agent.kind === "resident" && !messenger && !tinker ? this.taskSections(agent, details?.tasks ?? []) : []),
       ...(mail.length > 0 ? [el("h3", "", "Mail"), post] : []),
@@ -330,7 +330,7 @@ export class Panels {
       row.append(el("time", "", new Date(message.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })), el("span", "", `To ${message.to}: ${message.text}`));
       sent.append(row);
     }
-    return [el("h3", "", "Connections"), list, el("h3", "", "Sent today"), sent.childElementCount > 0 ? sent : el("p", "empty", "Nothing yet.")];
+    return [el("h3", "", "My connections"), list, el("h3", "", "What I sent today"), sent.childElementCount > 0 ? sent : el("p", "empty", "I have sent nothing yet.")];
   }
 
   /** Who the Messenger thinks you are on a service: he sends nothing there until you say he has it right. */
@@ -368,7 +368,7 @@ export class Panels {
       };
       const buttons = el("div", "choices");
       buttons.append(choice("Keep", true), choice("Discard", false));
-      box.append(el("h3", "", `A task it wants to keep: ${task.title}`), el("p", "hint", `${task.schedule}. Set up after reading outside sources, so it needs your say-so.`), el("p", "briefing", task.instruction), buttons);
+      box.append(el("h3", "", `A task I want to keep: ${task.title}`), el("p", "hint", `${task.schedule}. I set it up after reading outside sources, so it needs your say-so.`), el("p", "briefing", task.instruction), buttons);
       return box;
     });
     const list = el("ul", "tasks");
@@ -386,7 +386,7 @@ export class Panels {
       }
       list.append(row);
     }
-    return [...held, ...(list.childElementCount > 0 ? [el("h3", "", "Tasks"), list] : [])];
+    return [...held, ...(list.childElementCount > 0 ? [el("h3", "", "My tasks"), list] : [])];
   }
 
   /** A message the Messenger has drafted for someone else. It goes nowhere until the user sends it from here, in the words shown. */
@@ -477,8 +477,8 @@ export class Panels {
       const when = new Date(issue.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       fold.append(summary, el("small", "", `From ${issue.from}${issue.seen > 1 ? ` · reported ${issue.seen} times` : ""} · ${when}`));
       if (issue.report) fold.append(el("h4", "", "Reported"), el("p", "report", issue.report));
-      if (issue.findings) fold.append(el("h4", "", "What he found"), marked("briefing", issue.findings));
-      if (issue.fix) fold.append(el("h4", "", "Suggested fix"), marked("briefing", issue.fix));
+      if (issue.findings) fold.append(el("h4", "", "What I found"), marked("briefing", issue.findings));
+      if (issue.fix) fold.append(el("h4", "", "The fix I suggest"), marked("briefing", issue.fix));
       if (issue.outside && (issue.findings || issue.fix)) fold.append(el("p", "hint", "Written after he searched the web: weigh it as you would anything found there."));
       const choice = (label: string, action: "resolve" | "reopen" | "remove" | "investigate"): HTMLButtonElement => {
         const button = el("button", "", label);
@@ -496,7 +496,7 @@ export class Panels {
       row.append(fold);
       list.append(row);
     }
-    return [el("h3", "", "Issues"), issues.length > 0 ? list : el("p", "empty", "Nothing is broken that I know of. Tell me if something is.")];
+    return [el("h3", "", "Issues I am keeping"), issues.length > 0 ? list : el("p", "empty", "Nothing is broken that I know of. Tell me if something is.")];
   }
 
   /** Keep one card per thing being asked: new ones are added, settled ones go, and the rest are left exactly as they are. */
@@ -619,7 +619,7 @@ export class Panels {
     buttons.append(choice(`Send to ${relay.toName}`, true), choice("Drop", false));
     box.append(
       el("h3", "", `For ${relay.toName}, from you`),
-      el("p", "hint", relay.afterOutside ? `Drafted after ${displayName(agent)} read outside sources: check it says only what you would say. Sent as your own message.` : `Drafted by ${displayName(agent)}. Sent as your own message, once you say so.`),
+      el("p", "hint", relay.afterOutside ? "I drafted this after reading outside sources: check it says only what you would say. It is sent as your own message." : "I drafted this. It is sent as your own message, once you say so."),
       words,
       buttons,
     );
@@ -640,7 +640,7 @@ export class Panels {
     };
     const buttons = el("div", "choices");
     buttons.append(choice("Keep", true), choice("Discard", false));
-    box.append(el("h3", "", "Notes it wants to keep"), el("p", "hint", "Written after reading outside sources, so it needs your say-so."), el("p", "briefing", text), buttons);
+    box.append(el("h3", "", "Notes I want to keep"), el("p", "hint", "I wrote these after reading outside sources, so they need your say-so."), el("p", "briefing", text), buttons);
     return box;
   }
 
