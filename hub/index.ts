@@ -38,6 +38,8 @@ import { EnvironmentSettings, settingsFile } from "./settings.ts";
 import { DISCOVERY_PROMPT, discoveryArgs, discoveryGate, ToolLists, toolsFile } from "./discovery.ts";
 import { isMessengerName, Messenger, MESSENGER_NAME, messengerDir } from "./messenger.ts";
 import { randomUUID } from "node:crypto";
+import { ASK_KEEP_MS, Asks } from "./asks.ts";
+import { KEY_HEADER, keyMatches, loadKey } from "./pageKey.ts";
 
 const HUB_VERSION = "0.1.0";
 const HOST = "127.0.0.1"; // local only: the hub carries agent activity
@@ -55,6 +57,11 @@ const webRoot = fileURLToPath(new URL("../web", import.meta.url));
 const state = createState();
 const environments = loadEnvironments();
 const mailroom = new Mailroom();
+/** What villagers are asking the user, and the hook kept waiting for each answer. */
+const asks = new Asks();
+const askWaiters = new Map<string, { res: ServerResponse; timer: NodeJS.Timeout }>();
+/** Pairs a browser with this hub: without it a request may look, but not answer or change anything. */
+const pageKey = loadKey();
 type Environment = (typeof environments)[number];
 /** What is in force for each environment: agentville.local.json with the Settings panel's changes laid over it. */
 const settings = new Map(environments.map((environment) => [environment.id, new EnvironmentSettings(settingsFile(environment.configDir), { log: environment.log, mayor: environment.mayor, messenger: environment.messenger }, environment.id)]));
@@ -91,6 +98,7 @@ const withEnvironments = (): Omit<SnapshotMessage, "type"> => ({
   ...snapshot(state),
   agents: [...snapshot(state).agents, ...[...mayors.values(), ...messengers.values()].map((resident) => ({ ...resident.agent }))],
   mail: mailroom.all(),
+  asks: asks.list(Date.now()),
 });
 
 const http = createServer();
@@ -131,8 +139,9 @@ function hostAllowed(req: IncomingMessage): boolean {
 
 /** A browser sends Origin on cross-site requests; it must be the hub's own page. */
 /** The request comes from the village page itself (a browser always names its origin on a POST). */
+/** Whether a request comes from the village page in a browser the user has paired. Everything that answers, approves or changes something asks this. */
 function sameOrigin(req: IncomingMessage): boolean {
-  return req.headers.origin !== undefined && originAllowed(req);
+  return req.headers.origin !== undefined && originAllowed(req) && keyMatches(req.headers[KEY_HEADER], pageKey);
 }
 
 function originAllowed(req: IncomingMessage): boolean {
@@ -570,8 +579,12 @@ function broadcast(messages: HubMessage[]): void {
   if (messages.length === 0) return;
   const now = Date.now();
   for (const message of messages) chronicle(message, now);
-  // Mail still waiting for an agent that has left is dropped with it.
-  for (const message of messages) if (message.type === "agent-remove") mailroom.forget(message.id);
+  // Mail still waiting for an agent that has left is dropped with it, and so is anything it was asking.
+  for (const message of messages) {
+    if (message.type !== "agent-remove") continue;
+    mailroom.forget(message.id);
+    for (const id of asks.of(message.id)) closeAsk(id);
+  }
   for (const ws of wss.clients) {
     if (ws.readyState !== ws.OPEN) continue;
     for (const message of messages) send(ws, message);
@@ -687,6 +700,9 @@ async function handleHookEvent(event: HookEvent): Promise<HookReply> {
     if (name !== "SessionStart" && name !== "UserPromptSubmit") return;
     endedSessions.delete(event.session_id);
   }
+
+  // What this session was asking may have been answered in the terminal.
+  for (const id of asks.settledBy(event, event.agent_id ? subagentKey(event.session_id, event.agent_id) : event.session_id, event.session_id, now)) closeAsk(id);
 
   // First sight of a subagent: its metadata file names it and links it to its parent.
   const agentId = event.agent_id;
@@ -948,6 +964,100 @@ function receiveHook(req: IncomingMessage, res: ServerResponse): void {
   req.on("error", () => res.destroy());
 }
 
+// --- What villagers ask the user ---------------------------------------------
+
+/** Stop showing a request and let its hook go, with nothing decided: the terminal's prompt stands. */
+function closeAsk(id: string): void {
+  const waiter = askWaiters.get(id);
+  askWaiters.delete(id);
+  if (waiter) {
+    clearTimeout(waiter.timer);
+    if (!waiter.res.writableEnded) waiter.res.writeHead(204).end();
+  }
+  if (asks.close(id) || waiter) broadcast([{ type: "ask-closed", id }]);
+}
+
+/**
+ * The asking hook (hooks/ask.sh): a session is about to ask the user something.
+ * It is kept waiting until the user answers in the village, or the request is
+ * settled some other way, in which case it is told nothing.
+ */
+function receiveAsk(req: IncomingMessage, res: ServerResponse): void {
+  const isJson = (req.headers["content-type"] ?? "").startsWith("application/json");
+  if (!isJson || req.headers.origin !== undefined) {
+    req.resume();
+    return deny(res);
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  req.on("data", (chunk: Buffer) => {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+  });
+  req.on("error", () => res.destroy());
+  req.on("end", () => {
+    const nothing = (): void => void res.writeHead(204).end();
+    let event: HookEvent;
+    try {
+      if (size > MAX_BODY_BYTES) return nothing();
+      event = JSON.parse(Buffer.concat(chunks).toString("utf8")) as HookEvent;
+    } catch {
+      return nothing();
+    }
+    const plain = /^[A-Za-z0-9_-]{1,128}$/;
+    if (typeof event !== "object" || event === null || typeof event.session_id !== "string" || !plain.test(event.session_id)) return nothing();
+    if (event.agent_id !== undefined && !(typeof event.agent_id === "string" && plain.test(event.agent_id))) return nothing();
+    // Only for a villager: a session in a watched environment, and never a resident's own.
+    if (typeof event.cwd === "string" && mayorDirs.includes(event.cwd)) return nothing();
+    const environment = environmentOf(typeof event.transcript_path === "string" ? resolvePath(event.transcript_path) : undefined, environments);
+    if (!environment) return nothing();
+    const subagent = event.agent_id ? subagentKey(event.session_id, event.agent_id) : null;
+    const agentId = subagent && state.agents.has(subagent) ? subagent : event.session_id;
+    const view = asks.open(event, agentId, environment.id, Date.now());
+    if (!view) return nothing();
+    askWaiters.set(view.id, { res, timer: setTimeout(() => closeAsk(view.id), ASK_KEEP_MS) });
+    // The hook going away (its time ran out, or the session ended) closes the request.
+    res.on("close", () => {
+      if (askWaiters.get(view.id)?.res === res) closeAsk(view.id);
+    });
+    broadcast([{ type: "ask", ask: view }]);
+  });
+}
+
+/** The user answers a request from the village page. */
+function receiveAnswer(req: IncomingMessage, res: ServerResponse, id: string): void {
+  if (!(req.headers["content-type"] ?? "").startsWith("application/json") || !sameOrigin(req)) {
+    req.resume();
+    return deny(res);
+  }
+  let body = "";
+  req.on("data", (chunk: Buffer) => {
+    body += chunk.toString("utf8");
+    if (body.length > 64 * 1024) req.destroy();
+  });
+  req.on("end", () => {
+    const say = (status: number, problem?: string): void => void res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(problem ? { problem } : { ok: true }));
+    let reply: unknown;
+    try {
+      reply = JSON.parse(body);
+    } catch {
+      return say(400, "That answer could not be read.");
+    }
+    const waiter = askWaiters.get(id);
+    if (!waiter || waiter.res.writableEnded || !asks.has(id)) {
+      closeAsk(id);
+      return say(410, "That is no longer being asked. It may have been answered in the terminal.");
+    }
+    const result = asks.answer(id, reply);
+    if ("problem" in result) return say(400, result.problem);
+    askWaiters.delete(id);
+    clearTimeout(waiter.timer);
+    waiter.res.writeHead(200, { "content-type": "application/json" }).end(result.output);
+    broadcast([{ type: "ask-closed", id }]);
+    say(200);
+  });
+}
+
 // --- HTTP and WebSocket wiring ---------------------------------------------
 
 /** A browser says where a request came from. One made by another site's page is refused, unless it is the user simply opening the village from a link. */
@@ -992,6 +1102,11 @@ function route(req: IncomingMessage, res: ServerResponse): void {
     return;
   }
   if (path === "/mail/wait" && req.method === "GET") return holdWaiter(req, res);
+  if (path === "/asks" && req.method === "POST") return receiveAsk(req, res);
+  const answering = path?.match(/^\/asks\/([a-f0-9]{16})$/);
+  if (answering && req.method === "POST") return receiveAnswer(req, res, answering[1]!);
+  // Lets the page find out whether this browser is paired.
+  if (path === "/paired" && req.method === "POST") return void res.writeHead(sameOrigin(req) ? 204 : 403).end();
   const projectNaming = path?.match(/^\/agents\/([^/]+)\/project$/);
   if (projectNaming && req.method === "POST") return receiveProjectName(req, res, decodeURIComponent(projectNaming[1]!));
   const naming = path?.match(/^\/agents\/([^/]+)\/name$/);
@@ -1319,4 +1434,5 @@ http.on("error", (err: NodeJS.ErrnoException) => {
 
 http.listen(HUB_PORT, HOST, () => {
   console.log(`Agentville is running at http://localhost:${HUB_PORT}`);
+  console.log("To answer and approve from a browser, pair it once: npm run pair");
 });

@@ -60,6 +60,9 @@ const command = quote(forwarder);
 const waiter = join(repoRoot, "hooks", "wait.sh");
 const WAKE_EVENTS = ["SessionStart", "Stop"] as const;
 const WAKE_TIMEOUT_S = 12 * 60 * 60;
+// The asking hook: lets the user answer a session's question from the village as well as the terminal.
+const asker = join(repoRoot, "hooks", "ask.sh");
+const ASK_TIMEOUT_S = 60 * 60;
 // The village's tools for agents, and the rule that lets them run without a prompt each time.
 const MCP_NAME = "agentville";
 const MCP_PERMISSION = `mcp__${MCP_NAME}`;
@@ -120,7 +123,7 @@ function isOurs(hook: HookCommand): boolean {
   if (hook.type !== "command" || !hook.command) return false;
   // Also matches entries written by earlier versions, which quoted the path differently.
   const path = hook.command.replace(/^['"]|['"]$/g, "");
-  return path === forwarder || path === waiter;
+  return path === forwarder || path === waiter || path === asker;
 }
 
 /** Remove our entries, dropping any group or event left empty. */
@@ -150,6 +153,8 @@ function install(path: string, environment?: Environment): void {
       hooks: [{ type: "command", command, async: true, timeout: 5 }],
     });
   }
+  // Not async: Claude Code waits for this one's answer, with its own prompt on screen meanwhile.
+  settings.hooks.PermissionRequest!.push({ hooks: [{ type: "command", command: quote(asker), timeout: ASK_TIMEOUT_S }] });
   // Two-way communication is set up per environment: it needs to know which one it is in.
   if (environment) {
     for (const event of WAKE_EVENTS) {
@@ -159,7 +164,7 @@ function install(path: string, environment?: Environment): void {
     if (!allow.includes(MCP_PERMISSION)) allow.push(MCP_PERMISSION);
   }
   write(path, settings);
-  console.log(`Installed ${EVENTS.length} Agentville hooks in ${path}`);
+  console.log(`Installed ${countOurs(settings)} Agentville hooks in ${path}`);
   if (environment) {
     claudeMcp(environment, ["remove", MCP_NAME, "--scope", "user"]); // so reinstalling does not fail
     const url = `http://127.0.0.1:${HUB_PORT}/mcp/${environment.id}`;

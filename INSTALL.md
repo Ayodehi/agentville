@@ -66,6 +66,16 @@ Open <http://127.0.0.1:4747>. Leave the hub running for as long as you want the
 village; stop it with Ctrl-C. Your Claude Code sessions are not affected by it
 starting or stopping.
 
+To answer, approve or change anything from the page, pair your browser once:
+
+```sh
+npm run pair
+```
+
+This opens the village with a key the hub keeps in `data/page-key`. The
+browser remembers it. A browser that has not been paired can watch only, and
+says "View only" in the header.
+
 - The town crier, a plain list of residents and events, is at `/feed.html`. Click a resident there to read its conversation.
 - A village of made-up residents is at `/?demo=12&busy`.
 
@@ -157,7 +167,7 @@ Everything stays on your machine.
 
 | What | Where |
 |---|---|
-| Names you give villagers, optional debug log | `data/` in this folder (git-ignored) |
+| Names you give villagers, the pairing key, optional debug log | `data/` in this folder (git-ignored) |
 | The village record, settings, project names, tool list | `<config dir>/agentville/` |
 | The Mayor's notes and conversation | `<config dir>/agentville/mayor/` |
 | The Mayor's briefing, tasks, and notes waiting for you | `<config dir>/agentville/mayor-kept/` (a folder he cannot read) |
@@ -173,6 +183,15 @@ Then delete this folder and, if you want the village's records gone too, the
 `agentville` folder inside each Claude Code config directory.
 
 ## Troubleshooting
+
+**The header says "View only", or an answer is refused.** Run `npm run pair`.
+Pairing is per browser, and `localhost` and `127.0.0.1` count as different
+sites to a browser: use the address the command opens.
+
+**A question does not appear in the village.** Sessions started before the
+hooks were last installed do not have the asking hook; run
+`npm run hooks -- install` again as in step 2 and start a new session. Plans,
+and questions from sessions run by a script, are not shown.
 
 **Nobody appears.** Check `npm run hooks -- status`, then start a new Claude
 Code session: running sessions do not pick up new hooks. Check the header says

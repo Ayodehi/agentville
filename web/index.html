@@ -269,6 +269,27 @@
         width: min(46rem, calc(100vw - 31rem));
       }
       .speech { min-height: 5rem; display: flex; gap: 0.9rem; align-items: flex-start; cursor: pointer; }
+      /* What the villager is asking, answered here or in its terminal. */
+      .asking { margin-top: 0.5rem; max-height: 46vh; overflow-y: auto; }
+      .ask { margin: 0 0 0.4rem; padding: 0.45rem 0.6rem; border: 1px solid #ffd76a; border-radius: 4px; background: rgba(255, 215, 106, 0.08); }
+      .ask h3 { margin: 0 0 0.3rem; color: #ffd76a; font-size: 0.82rem; overflow-wrap: anywhere; }
+      .ask .detail { margin: 0 0 0.4rem; padding: 0.35rem 0.5rem; max-height: 11rem; overflow: auto; background: rgba(8, 10, 30, 0.7); border-radius: 4px; font: 0.74rem/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .ask .detail:empty { display: none; }
+      .ask .choices { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.35rem; }
+      .ask button { padding: 0.2rem 0.7rem; background: rgba(201, 164, 92, 0.18); border: 1px solid var(--gold); border-radius: 4px; color: var(--text); font: inherit; font-size: 0.78rem; cursor: pointer; text-align: left; }
+      .ask button.deny { border-color: #ff9c8f; background: rgba(255, 156, 143, 0.12); }
+      .ask button:disabled { opacity: 0.5; cursor: default; }
+      .ask input[type="text"] { flex: 1; min-width: 8rem; padding: 0.2rem 0.45rem; background: rgba(8, 10, 30, 0.7); border: 1px solid rgba(201, 164, 92, 0.6); border-radius: 4px; color: var(--text); font: inherit; font-size: 0.78rem; }
+      .ask fieldset { margin: 0 0 0.45rem; padding: 0; border: 0; min-width: 0; }
+      .ask legend { padding: 0; margin: 0 0 0.25rem; color: var(--text); font-size: 0.84rem; font-weight: 600; }
+      .ask .option { display: flex; gap: 0.45rem; align-items: flex-start; padding: 0.12rem 0; font-size: 0.8rem; cursor: pointer; }
+      .ask .option span { display: flex; flex-wrap: wrap; gap: 0 0.5rem; align-items: center; flex: 1; min-width: 0; }
+      .ask .option strong { font-weight: 500; }
+      .ask .option small { flex-basis: 100%; color: var(--dim); font-size: 0.72rem; }
+      .ask .hint { margin: 0; color: var(--dim); font-size: 0.7rem; }
+      .ask .warn { margin: 0 0 0.3rem; color: #ff9c8f; font-size: 0.76rem; }
+      .ask .warn:empty { display: none; }
+      #unpaired { color: #ffd76a; font-size: 0.78rem; cursor: help; }
       .speak { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid rgba(201, 164, 92, 0.3); }
       .speak input { flex: 1; min-width: 0; padding: 0.3rem 0.5rem; background: rgba(8, 10, 30, 0.7); border: 1px solid rgba(201, 164, 92, 0.6); border-radius: 4px; color: var(--text); font: inherit; }
       .speak input:focus { outline: none; border-color: var(--gold); }
@@ -290,6 +311,7 @@
       <h1>Agentville</h1>
       <span id="counts"></span>
       <span id="waiting" hidden></span>
+      <span id="unpaired" hidden>View only &middot; <code>npm run pair</code></span>
       <span id="environments" hidden></span>
       <a id="demo-exit" href="/" hidden>Demo village &middot; back to yours &rarr;</a>
       <button id="sound" type="button">Sound off</button>

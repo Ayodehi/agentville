@@ -30,6 +30,11 @@ Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
   bubble says what it is doing.
 - **Who needs you.** A villager waiting on a permission or an answer is marked,
   counted in the header, and announced with a notification.
+- **Answer them.** When a session asks for permission to use a tool, or asks
+  a multiple-choice question, the same question appears in the village. Allow
+  it, refuse it with a reason, or pick your answers there. The terminal's own
+  prompt stays up, and whichever you answer first counts. Plans are left to
+  the terminal.
 - **Talk to them.** Select a villager to read its last reply, with Markdown
   rendered, and send it a message from the page.
 - **Several environments.** If you keep more than one Claude Code config

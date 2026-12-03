@@ -42,6 +42,8 @@ const TABS: Array<[Tab, string]> = [
 ];
 const SOURCES = { user: "named by you", mayor: "named by the Mayor", folder: "the folder's name" };
 
+import { hubFetch } from "../key.ts";
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -108,7 +110,7 @@ export class SettingsPanel {
     const url = this.url();
     if (!url) return;
     try {
-      const response = await fetch(url);
+      const response = await hubFetch(url);
       if (!response.ok) throw new Error();
       this.take((await response.json()) as View);
     } catch {
@@ -122,7 +124,7 @@ export class SettingsPanel {
     if (!url) return;
     this.problem = "";
     try {
-      const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(change) });
+      const response = await hubFetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(change) });
       const answer = (await response.json()) as View & { error?: string };
       if (!response.ok) {
         this.problem = answer.error ?? "That was refused.";

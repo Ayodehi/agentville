@@ -2,7 +2,7 @@
 // dialogue box. Plain page elements, since they are mostly text.
 
 import { CELL_H, CELL_W, COLS, ROWS, type CharacterInfo } from "../../../shared/characters.ts";
-import type { Agent, AgentDetails, FeedItem, HistoryItem, Mail } from "../../../shared/events.ts";
+import type { Agent, AgentDetails, AskView, FeedItem, HistoryItem, Mail } from "../../../shared/events.ts";
 import { labelOf, MAX_NAME_LENGTH } from "../../../shared/names.ts";
 import { parseMarkdown, plainText } from "./markdown.ts";
 import { markdownLength, renderMarkdown } from "./markdownView.ts";
@@ -72,6 +72,8 @@ export class Panels {
   private form = el("form", "speak");
   private input = el("input");
   private feedback = el("span", "feedback");
+  /** What the selected villager is asking. Its cards stay put between redraws, so a half-made answer is not lost. */
+  private asking = el("div", "asking");
   /** True while the user is typing a new name: the status window must not be redrawn under them. */
   private renaming = false;
   private folded = localStorage.getItem(PARTY_FOLDED) === "1";
@@ -97,6 +99,8 @@ export class Panels {
     private onIdentity: (agentId: string, service: string, accept: boolean, shownId: string) => void = () => {},
     private onOutbox: (agentId: string, draftId: string, send: boolean, text: string) => void = () => {},
     private onTask: (environment: string, taskId: string, keep: boolean) => void = () => {},
+    /** Answer something a villager is asking; resolves to a problem to show, or null. */
+    private onAnswer: (askId: string, reply: unknown) => Promise<string | null> = async () => null,
   ) {
     this.status.hidden = this.dialogue.hidden = true;
     this.input.type = "text";
@@ -105,7 +109,7 @@ export class Panels {
     const send = el("button", "", "Send");
     send.type = "submit";
     this.form.append(this.input, send, this.feedback);
-    this.dialogue.append(this.speech, this.form);
+    this.dialogue.append(this.speech, this.asking, this.form);
     root.append(this.party, this.status, this.dialogue);
     // A click finishes the typing at once.
     this.speech.addEventListener("click", () => this.finishTyping());
@@ -187,8 +191,10 @@ export class Panels {
     now: number,
     mail: Mail[] = [],
     history: HistoryItem[] = [],
+    asks: AskView[] = [],
   ): void {
     this.status.hidden = this.dialogue.hidden = agent === null;
+    this.showAsks(agent ? asks.filter((ask) => ask.agentId === agent.id) : []);
     if (!agent) {
       this.stopTyping();
       this.spoken = this.speaker = "";
@@ -400,6 +406,102 @@ export class Panels {
       buttons,
     );
     return box;
+  }
+
+  /** Keep one card per thing being asked: new ones are added, settled ones go, and the rest are left exactly as they are. */
+  private showAsks(asks: AskView[]): void {
+    const wanted = new Set(asks.map((ask) => ask.id));
+    for (const card of [...this.asking.children] as HTMLElement[]) if (!wanted.has(card.dataset.ask ?? "")) card.remove();
+    const shown = new Set(([...this.asking.children] as HTMLElement[]).map((card) => card.dataset.ask));
+    for (const ask of asks) if (!shown.has(ask.id)) this.asking.append(ask.kind === "question" ? this.questionCard(ask) : this.permissionCard(ask));
+    this.asking.hidden = asks.length === 0;
+  }
+
+  /** A box to type in that keeps the village's keyboard shortcuts out of the way. */
+  private typed(placeholder: string): HTMLInputElement {
+    const box = el("input");
+    box.type = "text";
+    box.maxLength = 2000;
+    box.placeholder = placeholder;
+    box.autocomplete = "off";
+    box.addEventListener("keydown", (event) => event.stopPropagation());
+    box.addEventListener("focus", () => this.onFocus(true));
+    box.addEventListener("blur", () => this.onFocus(false));
+    return box;
+  }
+
+  /** Send an answer; the card stays, with the problem shown, if it could not be given. */
+  private answer(card: HTMLElement, problem: HTMLElement, askId: string, reply: unknown): void {
+    const buttons = [...card.querySelectorAll("button")];
+    for (const button of buttons) button.disabled = true;
+    problem.textContent = "";
+    void this.onAnswer(askId, reply).then((trouble) => {
+      if (!trouble) return; // the hub takes the card away
+      problem.textContent = trouble;
+      for (const button of buttons) button.disabled = false;
+    });
+  }
+
+  /** A tool the villager wants to use: allow it, allow it from now on, or refuse it and say why. */
+  private permissionCard(ask: AskView): HTMLElement {
+    const card = el("div", "ask");
+    card.dataset.ask = ask.id;
+    const problem = el("p", "warn");
+    const reason = this.typed("Why not (optional, told to the agent)");
+    const choice = (label: string, reply: () => unknown, className = ""): HTMLButtonElement => {
+      const button = el("button", className, label);
+      button.type = "button";
+      button.addEventListener("click", () => this.answer(card, problem, ask.id, reply()));
+      return button;
+    };
+    const buttons = el("div", "choices");
+    buttons.append(choice("Allow", () => ({ allow: true })), ...(ask.rules ?? []).map((rule, index) => choice(rule, () => ({ allow: true, rule: index }))));
+    const refusal = el("div", "choices");
+    refusal.append(reason, choice("Deny", () => ({ allow: false, message: reason.value }), "deny"));
+    card.append(el("h3", "", `Needs your permission: ${ask.title ?? ask.tool}`), el("pre", "detail", ask.detail ?? ""), buttons, refusal, problem, el("p", "hint", "Also asked in its terminal. Whichever you answer first counts."));
+    return card;
+  }
+
+  /** Questions with choices, as the villager wrote them. Any of them can be answered in your own words instead. */
+  private questionCard(ask: AskView): HTMLElement {
+    const card = el("div", "ask");
+    card.dataset.ask = ask.id;
+    const problem = el("p", "warn");
+    const readers: Array<() => [string, string[]]> = [];
+    for (const [index, question] of (ask.questions ?? []).entries()) {
+      const set = el("fieldset");
+      set.append(el("legend", "", question.header ? `${question.header}: ${question.question}` : question.question));
+      const kind = question.multiSelect ? "checkbox" : "radio";
+      const picks: Array<{ box: HTMLInputElement; value: () => string }> = [];
+      const option = (label: string, description: string | undefined, own?: HTMLInputElement): void => {
+        const row = el("label", "option");
+        const box = el("input");
+        box.type = kind;
+        box.name = `${ask.id}-${index}`;
+        const words = el("span");
+        words.append(el("strong", "", label), ...(description ? [el("small", "", description)] : []), ...(own ? [own] : []));
+        row.append(box, words);
+        set.append(row);
+        picks.push({ box, value: () => (own ? own.value.trim() : label) });
+        own?.addEventListener("input", () => (box.checked = own.value.trim() !== ""));
+      };
+      for (const choice of question.options) option(choice.label, choice.description);
+      option("Something else:", undefined, this.typed("in your own words"));
+      if (question.multiSelect) set.append(el("small", "hint", "Choose any number."));
+      readers.push(() => [question.question, picks.filter((pick) => pick.box.checked).map((pick) => pick.value()).filter((value) => value !== "")]);
+      card.append(set);
+    }
+    const send = el("button", "", "Answer");
+    send.type = "button";
+    send.addEventListener("click", () => {
+      const answers = Object.fromEntries(readers.map((read) => read()));
+      if (Object.values(answers).some((chosen) => chosen.length === 0)) return void (problem.textContent = "Choose an answer to each question.");
+      this.answer(card, problem, ask.id, { answers });
+    });
+    const buttons = el("div", "choices");
+    buttons.append(send);
+    card.append(buttons, problem, el("p", "hint", "Also asked in its terminal. Whichever you answer first counts."));
+    return card;
   }
 
   /** A message a resident has drafted for a villager: the user may reword it, send it as their own, or drop it. */
