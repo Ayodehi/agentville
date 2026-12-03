@@ -7,6 +7,24 @@ Notable changes to Agentville. The format follows
 
 ### Added
 
+- Waiting on background work. A session whose turn has ended while something
+  it started is still running (a background command, a monitor, a helper or
+  workflow sent off by itself, a wake-up) is shown as waiting on that, not as
+  resting.
+  - Its villager stands where that kind of work is done (the harbour for a
+    CI run, the proving grounds for tests, otherwise the workshop, tower or
+    guild) with an hourglass over its head and a violet gem, and does not
+    wander off to the tavern.
+  - The party list says "Waiting"; the status window says on what and for
+    how long, and when a wake-up is due.
+  - The Mayor, his tasks and the Tinkerer see the same in the village's state,
+    and the Mayor is told that such a villager is neither resting nor waiting
+    on you. As project manager he leaves it alone: its own work will start it
+    again.
+  - Known from the hooks alone: the call that started the work and the notice
+    that ends it. A hub restart forgets work started before it, and a
+    long-lived background command (a dev server) counts as something waited on
+    for as long as it runs.
 - The Mayor as project manager, off until switched on in Settings ("Offer to
   manage villagers"). When a villager stops between the steps of its task only
   to ask whether to go on, he offers to manage it. Accept in the villager's

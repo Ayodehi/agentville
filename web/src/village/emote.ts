@@ -2,11 +2,13 @@
 
 import * as Phaser from "phaser";
 
-export type EmoteKind = "thinking" | "waiting" | "finished" | "error" | "mail";
+export type EmoteKind = "thinking" | "waiting" | "watching" | "finished" | "error" | "mail";
 
 const LOOK: Record<EmoteKind, { text: string; color: string }> = {
   thinking: { text: "…", color: "#f2e9d0" },
   waiting: { text: "!", color: "#ff6b5e" },
+  // Keeping watch over work left running: an hourglass, drifting slowly.
+  watching: { text: "⧗", color: "#c4a6ff" },
   finished: { text: "✓", color: "#7ee08a" },
   error: { text: "✗", color: "#ff6b5e" },
   mail: { text: "✉", color: "#ffd76a" },
@@ -62,6 +64,8 @@ export class Emote {
     this.motion =
       kind === "thinking"
         ? this.scene.tweens.add({ targets: this.text, alpha: 0.35, duration: 700, yoyo: true, repeat: -1 })
-        : this.scene.tweens.add({ targets: this.text, y: this.y - 5, duration: 320, yoyo: true, repeat: kind === "waiting" ? -1 : 2, ease: "Sine.easeOut" });
+        : kind === "watching"
+          ? this.scene.tweens.add({ targets: this.text, y: this.y - 3, duration: 1300, yoyo: true, repeat: -1, ease: "Sine.easeInOut" })
+          : this.scene.tweens.add({ targets: this.text, y: this.y - 5, duration: 320, yoyo: true, repeat: kind === "waiting" ? -1 : 2, ease: "Sine.easeOut" });
   }
 }

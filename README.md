@@ -30,6 +30,13 @@ Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
   bubble says what it is doing.
 - **Who needs you.** A villager waiting on a permission or an answer is marked,
   counted in the header, and announced with a notification.
+- **Who is waiting on something else.** A session that ended its turn with
+  work still running behind it (a background command such as a CI watch, a
+  monitor, a helper sent off by itself, a wake-up it set) is not resting, and
+  is not shown that way. Its villager keeps watch where that kind of work is
+  done, under an hourglass; the party list says "Waiting", and its status window
+  says on what.
+  The Mayor is told the same.
 - **Answer them.** When a session asks for permission to use a tool, or asks
   a multiple-choice question, the same question appears in the village. Allow
   it, refuse it with a reason, or pick your answers there. The terminal's own

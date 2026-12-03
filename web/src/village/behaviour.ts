@@ -3,7 +3,8 @@
 // once a new place has been wanted for a moment. No Phaser here.
 
 import type { Agent } from "../../../shared/events.ts";
-import { workplace } from "./destinations.ts";
+import { isWatching } from "../../../shared/background.ts";
+import { watchPlace, workplace } from "./destinations.ts";
 import type { BuildingId } from "./villageData.ts";
 
 /** A building, or "party": beside the agent that summoned this one. */
@@ -23,13 +24,15 @@ export const SETTLE_STANDING_MS = 400;
  * blink, so the work is still shown there after the call itself is over.
  */
 export function wantedPlace(
-  agent: Pick<Agent, "kind" | "status" | "focus" | "currentAction" | "lastEventAt">,
+  agent: Pick<Agent, "kind" | "status" | "focus" | "currentAction" | "lastEventAt" | "background">,
   now: number,
   recent: BuildingId | null = null,
 ): Place | null {
   const helper = agent.kind !== "main";
   if (agent.status === "done") return helper ? "party" : "tavern";
   if (agent.status === "waiting") return null;
+  // Its turn is over but it is not resting: it keeps watch where the work it left running is done.
+  if (isWatching(agent, now)) return watchPlace(agent, now);
   const building = workplace(agent);
   if (building) return building;
   if (agent.currentAction) return null; // a tool that happens on the spot

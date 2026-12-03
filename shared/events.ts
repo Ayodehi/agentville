@@ -1,4 +1,5 @@
 import type { Activity } from "./activity.ts";
+import type { BackgroundTask } from "./background.ts";
 
 // Messages exchanged between the hub and the village page over WebSocket.
 // Both sides import these types, so the protocol is defined in one place.
@@ -53,6 +54,8 @@ export interface Agent {
   statusLine: string | null;
   /** What it was asked to do: the latest prompt for a main agent, the summoning description for a helper. */
   task: string | null;
+  /** Work it has left running behind it (a command, a monitor, a wake-up...). Absent when there is none. */
+  background?: BackgroundTask[];
   startedAt: number;
   lastEventAt: number;
   endedAt: number | null;

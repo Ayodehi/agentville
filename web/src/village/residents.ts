@@ -1,6 +1,7 @@
 // The residents: one character in the village per live agent, walking to
 // wherever its work is and showing what it is doing.
 
+import { isWatching } from "../../../shared/background.ts";
 import * as Phaser from "phaser";
 import { CELL_H, COLS, DIRECTIONS, standingFrame, type CharacterInfo, type Direction } from "../../../shared/characters.ts";
 import type { Agent, AgentStatus, HubMessage } from "../../../shared/events.ts";
@@ -42,6 +43,9 @@ const GEM: Record<AgentStatus, number> = {
   waiting: 0xff6b5e,
   done: 0x9aa0a6,
 };
+/** Its turn is over but work it left running will start it again. */
+const GEM_WATCHING = 0xc4a6ff;
+const gemOf = (agent: Agent): number => (isWatching(agent, Date.now()) ? GEM_WATCHING : GEM[agent.status]);
 
 export const characterTexture = (id: string): string => `character-${id}`;
 const walkAnim = (id: string, direction: Direction): string => `walk-${id}-${direction}`;
@@ -372,7 +376,7 @@ export class Residents {
   private wander(resident: Resident, now: number): void {
     const { agent, mover } = resident;
     // Paused, not forgotten, while it thinks or waits on the user: it carries on from where it stands.
-    if (agent.kind !== "main" || agent.status !== "idle" || resident.decision.committed !== "tavern") return;
+    if (agent.kind !== "main" || agent.status !== "idle" || resident.decision.committed !== "tavern" || isWatching(agent, now)) return;
     resident.stroll ??= newStroll();
     const taken = new Set<number>();
     for (const other of this.residents.values()) {
@@ -485,7 +489,7 @@ export class Residents {
       })
       .setOrigin(0.5, 1)
       .setResolution(3);
-    const gem = this.scene.add.circle(0, -height - 2, hero ? 3.5 : 3, GEM[agent.status]).setStrokeStyle(1, 0x14121f);
+    const gem = this.scene.add.circle(0, -height - 2, hero ? 3.5 : 3, gemOf(agent)).setStrokeStyle(1, 0x14121f);
     const bubble = new Bubble(this.scene, -height - 20);
     const emote = new Emote(this.scene, height * 0.34, -height * 0.78);
 
@@ -555,7 +559,7 @@ export class Residents {
     const waiting = agent.status === "waiting";
     resident.ring.setVisible(waiting || this.selected === agent.id).setStrokeStyle(2.5, waiting ? 0xff6b5e : 0xffd76a);
     resident.banner.setText(bannerText(agent));
-    resident.gem.setFillStyle(GEM[agent.status]);
+    resident.gem.setFillStyle(gemOf(agent));
     // Main agents always show their name; helpers show theirs under the pointer.
     const named = hero || hovered;
     resident.banner.setVisible(named);
@@ -570,7 +574,7 @@ export class Residents {
     const doing = agent.currentAction?.text ?? null;
     resident.bubble.say(said ?? (doing && (hero || hovered) ? doing : null));
     resident.emote.set(
-      agent.status === "waiting" ? "waiting" : this.mailWaiting.has(agent.id) ? "mail" : agent.status === "working" && !agent.currentAction ? "thinking" : null,
+      agent.status === "waiting" ? "waiting" : this.mailWaiting.has(agent.id) ? "mail" : agent.status === "working" && !agent.currentAction ? "thinking" : isWatching(agent, Date.now()) ? "watching" : null,
     );
   }
 

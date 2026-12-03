@@ -1,6 +1,7 @@
 // The RPG-style windows over the village: party list, status window and
 // dialogue box. Plain page elements, since they are mostly text.
 
+import { backgroundLine, isWatching, liveBackground } from "../../../shared/background.ts";
 import { CELL_H, CELL_W, COLS, ROWS, type CharacterInfo } from "../../../shared/characters.ts";
 import type { Agent, AgentDetails, AskView, FeedItem, HistoryItem, Mail } from "../../../shared/events.ts";
 import { labelOf, MAX_NAME_LENGTH } from "../../../shared/names.ts";
@@ -14,6 +15,10 @@ const STATUS_WORD: Record<Agent["status"], string> = {
   waiting: "Waiting on you",
   done: "Finished",
 };
+/** The word for an agent's state. One whose turn is over but has work running behind it is not resting. */
+const stateWord = (agent: Agent, now: number): string => (isWatching(agent, now) ? "Waiting on background work" : STATUS_WORD[agent.status]);
+const stateClass = (agent: Agent, now: number): string => `status-${agent.status}${isWatching(agent, now) ? " watching" : ""}`;
+
 const POOL_WORD: Record<string, string> = {
   hero: "Hero",
   scout: "Scout",
@@ -173,13 +178,15 @@ export class Panels {
       title,
       ...(this.folded ? [] : entries).map(({ agent, character, helpers, helperWaiting }) => {
         const blocked = agent.status === "waiting" || helperWaiting;
-        const row = el("button", `member status-${agent.status}${blocked ? " blocked" : ""}${agent.id === selected ? " selected" : ""}`);
+        const now = Date.now();
+        const watching = isWatching(agent, now);
+        const row = el("button", `member ${stateClass(agent, now)}${blocked ? " blocked" : ""}${agent.id === selected ? " selected" : ""}`);
         row.type = "button";
         const text = el("div", "who");
         const name = el("strong", "", displayName(agent));
         if (agent.nickname && agent.project) name.append(el("small", "", ` · ${agent.project}`));
         text.append(name);
-        const line = (helperWaiting && agent.status !== "waiting" ? "A helper is waiting on you" : (agent.statusLine ?? STATUS_WORD[agent.status])) + (helpers > 0 ? ` · ${helpers} helper${helpers === 1 ? "" : "s"}` : "");
+        const line = (helperWaiting && agent.status !== "waiting" ? "A helper is waiting on you" : watching ? "Waiting" : (agent.statusLine ?? STATUS_WORD[agent.status])) + (helpers > 0 ? ` · ${helpers} helper${helpers === 1 ? "" : "s"}` : "");
         text.append(el("span", "", line));
         row.append(portrait(character, 30), text);
         row.addEventListener("click", () => this.onPick(agent.id));
@@ -222,7 +229,7 @@ export class Panels {
       name,
       ...(agent.nickname && agent.kind !== "resident" ? [el("span", "", [agent.name, agent.project].filter((part, i, all) => part && all.indexOf(part) === i).join(" · "))] : []),
       el("span", "", agent.kind === "resident" ? (messenger ? "Carrier of messages" : tinker ? "Mender of what breaks" : "Keeper of the village record") : character ? `${character.name} · ${POOL_WORD[character.pool] ?? character.pool}` : "Resident"),
-      el("span", `state status-${agent.status}`, STATUS_WORD[agent.status]),
+      el("span", `state ${stateClass(agent, now)}`, stateWord(agent, now)),
     );
     head.append(portrait(character, 60), title);
 
@@ -233,6 +240,13 @@ export class Panels {
     };
     fact("Status", agent.statusLine);
     fact("Doing", agent.currentAction?.text ?? (agent.status === "working" ? "Thinking" : null));
+    // Work it has left running. With its turn over, this is what it is waiting on.
+    const running = liveBackground(agent.background, now);
+    if (running.length > 0) {
+      const list = el("dd", "background");
+      for (const task of running) list.append(el("span", "", backgroundLine(task, now)));
+      facts.append(el("dt", "", isWatching(agent, now) ? "Waiting on" : "Running behind"), list);
+    }
     fact("Task", agent.task ?? details?.lastPrompt);
     fact("Kind", agent.kind === "main" ? "Main session" : agent.kind === "resident" ? "Permanent resident" : `Helper (${agent.agentType})`);
     fact("Today", details?.usage);
