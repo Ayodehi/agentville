@@ -419,6 +419,9 @@ function receive(message: HubMessage): void {
         sound.play("send", residents()?.positionOf(message.from) ?? null);
       }
       return;
+    case "notice":
+      showNotice(message);
+      break;
     case "feed-item":
       feed.push(message.item);
       if (feed.length > FEED_KEPT) feed.splice(0, feed.length - FEED_KEPT);
@@ -446,15 +449,65 @@ game.events.once(RESIDENTS_READY, () => {
   }
 });
 
-connectHub(
+const sayToHub = connectHub(
   (message) => {
     if (!demo) receive(message);
   },
   (connected) => {
     statusEl.textContent = connected ? "Hub connected" : "Hub disconnected. Retrying...";
     statusEl.className = connected ? "up" : "down";
+    if (connected) announceNotices();
   },
 );
+
+// --- Notifications -----------------------------------------------------------
+//
+// Shown by this page, when the browser allows it, so that clicking one opens
+// the village at whoever it is about. While no page is doing so, the hub asks
+// macOS to show them instead, and those cannot be made to open the village.
+
+const NOTICES_STORE = "agentville.notices";
+const noticesButton = document.getElementById("notices")!;
+const canNotify = "Notification" in window;
+const noticesOn = (): boolean => canNotify && !demo && Notification.permission === "granted" && localStorage.getItem(NOTICES_STORE) !== "0";
+
+/** Tell the hub whether this page shows notifications, and say so in the header. */
+function announceNotices(): void {
+  sayToHub({ type: "notifier", on: noticesOn() });
+  noticesButton.hidden = !canNotify || demo;
+  if (!canNotify) return;
+  const blocked = Notification.permission === "denied";
+  noticesButton.textContent = noticesOn() ? "Notices here" : "Notices by macOS";
+  noticesButton.classList.toggle("on", noticesOn());
+  noticesButton.title = blocked
+    ? "This browser has blocked notifications from this page. Allow them in its site settings to have notices open the village when clicked."
+    : noticesOn()
+      ? "Notifications come from this page: clicking one opens the village at the villager it is about. Click to have macOS show them instead."
+      : "Notifications are shown by macOS, and clicking one cannot open the village. Click to have this page show them instead.";
+}
+
+noticesButton.addEventListener("click", () => {
+  if (!canNotify || Notification.permission === "denied") return;
+  if (Notification.permission === "default") {
+    localStorage.setItem(NOTICES_STORE, "1");
+    void Notification.requestPermission().then(announceNotices);
+    return;
+  }
+  localStorage.setItem(NOTICES_STORE, noticesOn() ? "0" : "1");
+  announceNotices();
+});
+
+function showNotice(notice: Extract<HubMessage, { type: "notice" }>): void {
+  if (!noticesOn()) return;
+  // The same notice reaches every open village page; one tag means it is shown once.
+  const shown = new Notification(notice.title, { body: notice.body, tag: `agentville-${notice.id}` });
+  shown.addEventListener("click", () => {
+    window.focus();
+    if (notice.environment && notice.environment !== environment && environments.some((candidate) => candidate.id === notice.environment)) showEnvironment(notice.environment, true);
+    if (notice.agentId && agents.has(notice.agentId)) select(notice.agentId, true);
+    shown.close();
+  });
+}
 
 document.getElementById("empty-close")!.addEventListener("click", () => {
   emptyHidden = true;

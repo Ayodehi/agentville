@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { environmentOf, loadEnvironments, shownFolder } from "./environments.ts"
 import { logEvent } from "./eventLog.ts";
 import { dayOf, Journal, journalDir, type JournalKind } from "./journal.ts";
 import { ProjectNames, projectsFile } from "./projects.ts";
-import { showNotification, waitingNotice, WaitWatch } from "./notify.ts";
+import { showNotification, waitingNotice, WaitWatch, type Notice } from "./notify.ts";
 import { labelOf } from "../shared/names.ts";
 import { Mailroom, wrap } from "./mail.ts";
 import { readLiveSessions } from "./registry.ts";
@@ -35,6 +35,7 @@ import { handleMessengerMcp, handleResidentMcp, type ResidentToolHost } from "./
 import { clerkMayCall, gateAnswer, Ceiling, isReadTool, isResidentId, Mayor, mayorId, runClaude } from "./residents.ts";
 import { describeSchedule, nextRun } from "./tasks.ts";
 import { backgroundLine, isWatching, liveBackground } from "../shared/background.ts";
+import { restoreState, saveState, withoutTime } from "./stateFile.ts";
 import { EnvironmentSettings, settingsFile } from "./settings.ts";
 import { standingFile, standingIn } from "./standing.ts";
 import { DISCOVERY_PROMPT, discoveryArgs, discoveryGate, ToolLists, toolsFile } from "./discovery.ts";
@@ -86,6 +87,27 @@ try {
   }
 } catch {
   // no names saved yet
+}
+// The village itself is kept too, so a restart does not forget who was waiting on the user or on background work.
+const stateFile = fileURLToPath(new URL("../data/village.json", import.meta.url));
+let restoredAgents: Agent[] = [];
+try {
+  restoredAgents = restoreState(state, readFileSync(stateFile, "utf8"), Date.now(), (id) => environments.some((environment) => environment.id === id));
+} catch {
+  // nothing saved yet
+}
+let stateSaved = "";
+function saveVillage(): void {
+  const text = saveState(state, Date.now(), (id) => settings.get(id)?.current.log !== false);
+  if (withoutTime(text) === stateSaved) return;
+  try {
+    mkdirSync(dirname(stateFile), { recursive: true, mode: 0o700 });
+    writeFileSync(`${stateFile}.writing`, text, { mode: 0o600 });
+    renameSync(`${stateFile}.writing`, stateFile);
+    stateSaved = withoutTime(text);
+  } catch (err) {
+    console.error("could not save the village:", (err as Error).message);
+  }
 }
 let namesSaved = state.nicknames.size;
 let namesDirty = false;
@@ -165,6 +187,24 @@ function deny(res: ServerResponse): void {
 
 function send(ws: WebSocket, message: HubMessage): void {
   ws.send(JSON.stringify(message));
+}
+
+/** Pages that have said they will show notifications themselves. */
+const notifiers = new Set<WebSocket>();
+let nextNotice = 1;
+
+/**
+ * Tell the user something. A village page that is open and allowed to notify
+ * shows it, so that clicking it brings up the village at whoever it is about.
+ * With no such page, macOS shows it on the hub's behalf; clicking that one
+ * cannot be made to open the village.
+ */
+function tell(notice: Notice, about: { agentId?: string; environment?: string } = {}): void {
+  const pages = [...notifiers].filter((ws) => ws.readyState === ws.OPEN);
+  if (pages.length === 0) return showNotification(notice);
+  const message: HubMessage = { type: "notice", id: nextNotice++, title: notice.title.slice(0, 100), body: notice.body.slice(0, 200), ...about };
+  // Every such page is sent it; they share a tag, so the browser shows it once.
+  for (const ws of pages) send(ws, message);
 }
 
 // --- The village record and notifications ------------------------------------
@@ -258,7 +298,7 @@ setInterval(() => {
   for (const agent of waits.due(Date.now())) {
     const parent = agent.kind === "main" ? undefined : state.agents.get(agent.sessionId);
     const environment = environments.find((candidate) => candidate.id === agent.environment);
-    showNotification(waitingNotice(agent, parent, environment?.name ?? agent.environment, asked.get(agent.id)));
+    tell(waitingNotice(agent, parent, environment?.name ?? agent.environment, asked.get(agent.id)), { agentId: agent.id, environment: agent.environment });
   }
 }, 1000);
 
@@ -353,7 +393,7 @@ function residentTools(mayor: Mayor, environment: (typeof environments)[number])
     },
     notifyUser: (title, text) => {
       if (!notices.allow(Date.now())) return "Not sent: you have notified the user six times in the last hour. Put it in the briefing instead.";
-      showNotification({ title: `The Mayor: ${title}`, body: `${text} · ${environment.name}` });
+      tell({ title: `The Mayor: ${title}`, body: `${text} · ${environment.name}` }, { environment: environment.id });
       return "The user has been notified.";
     },
     writeNotes: (text) => mayor.writeNotes(text),
@@ -366,7 +406,7 @@ function residentTools(mayor: Mayor, environment: (typeof environments)[number])
         const messenger = messengers.get(environment.id);
         if (!messenger) return "Not drafted: the Messenger does not live in this environment. The user can switch him on in Settings.";
         const answer = mayor.proposeRelay({ id: messenger.agent.id, name: MESSENGER_NAME }, text);
-        if (answer.startsWith("Drafted")) showNotification({ title: "The Mayor has a message for you to approve", body: `For ${MESSENGER_NAME} · ${environment.name}` });
+        if (answer.startsWith("Drafted")) tell({ title: "The Mayor has a message for you to approve", body: `For ${MESSENGER_NAME} · ${environment.name}` }, { environment: environment.id });
         return answer;
       }
       const found = findResident(state.agents.values(), environment.id, to);
@@ -374,7 +414,7 @@ function residentTools(mayor: Mayor, environment: (typeof environments)[number])
       const main = state.agents.get(found.agent.sessionId) ?? found.agent;
       if (!state.hooked.has(main.id)) return "Not drafted: that session is not connected to the village (no hook events from it), so it could not receive the message.";
       const answer = mayor.proposeRelay({ id: main.id, name: labelOf(main) }, text);
-      if (answer.startsWith("Drafted")) showNotification({ title: "The Mayor has a message for you to approve", body: `For ${labelOf(main)} · ${environment.name}` });
+      if (answer.startsWith("Drafted")) tell({ title: "The Mayor has a message for you to approve", body: `For ${labelOf(main)} · ${environment.name}` }, { environment: environment.id });
       return answer;
     },
     nameProject: (who, name) => {
@@ -437,7 +477,7 @@ function tinkerTools(tinker: Tinker, environment: (typeof environments)[number])
       if ("error" in found) return found.error;
       if (!state.hooked.has(found.agent.id)) return "Not drafted: that session is not connected to the village (no hook events from it), so it could not receive the message.";
       const answer = tinker.proposeRelay({ id: found.agent.id, name: labelOf(found.agent) }, text);
-      if (answer.startsWith("Drafted")) showNotification({ title: "The Tinkerer has a suggestion for you to approve", body: `For ${labelOf(found.agent)} · ${environment.name}` });
+      if (answer.startsWith("Drafted")) tell({ title: "The Tinkerer has a suggestion for you to approve", body: `For ${labelOf(found.agent)} · ${environment.name}` }, { environment: environment.id });
       return answer;
     },
   };
@@ -501,7 +541,7 @@ function syncResidents(environment: Environment, announce: boolean): void {
       taskGateUrl: residentUrl(environment, "/task-gate"),
       heardUrl: residentUrl(environment, "/heard"),
       taskHeardUrl: residentUrl(environment, "/task-heard"),
-      notify: (title, body) => showNotification({ title: `The Mayor: ${title}`, body: `${body} · ${environment.name}` }),
+      notify: (title, body) => tell({ title: `The Mayor: ${title}`, body: `${body} · ${environment.name}` }, { environment: environment.id }),
       journalDir: journalDir(environment.configDir),
       recentRecord: (who) =>
         who
@@ -553,7 +593,7 @@ function syncResidents(environment: Environment, announce: boolean): void {
       toolsUrl: residentUrl(environment, "/tinker"),
       journalDir: journalDir(environment.configDir),
       repoRoot,
-      notify: (title, body) => showNotification({ title: `The Tinkerer: ${title}`, body: `${body} · ${environment.name}` }),
+      notify: (title, body) => tell({ title: `The Tinkerer: ${title}`, body: `${body} · ${environment.name}` }, { environment: environment.id }),
       changed: (agent) => {
         if (tinkers.get(environment.id)?.agent.id === agent.id) broadcast([{ type: "agent-upsert", agent }]);
       },
@@ -836,18 +876,18 @@ async function manageStop(id: string, lastMessage: string, lastPrompt: string | 
   const name = labelOf(current);
   const where = environments.find((environment) => environment.id === current.environment)?.name ?? current.environment;
   if (action.do === "offer") {
-    showNotification({ title: `Shall the Mayor manage ${name}?`, body: `It is working through its task in steps and stopping to ask whether to go on. Select it in the village to answer. · ${where}` });
+    tell({ title: `Shall the Mayor manage ${name}?`, body: `It is working through its task in steps and stopping to ask whether to go on. Select it in the village to answer. · ${where}` }, { agentId: current.id, environment: current.environment });
   } else if (action.do === "nudge") {
     const problem = nudge(current, now);
     if (problem) {
       managing.decide(id, "stop", now);
-      showNotification({ title: `${name} could not be told to continue`, body: `${problem} · ${where}` });
+      tell({ title: `${name} could not be told to continue`, body: `${problem} · ${where}` }, { agentId: current.id, environment: current.environment });
     } else mayor.visit(id);
   } else if (action.do === "tell") {
     if (action.why === "stuck") {
       tinkers.get(current.environment)?.report({ title: `${name} is stuck${current.project ? ` in ${current.project}` : ""}`, report: `It stopped while the Mayor was managing it, saying: ${clip(lastMessage, 1500)}`, reporter: { kind: "villager", id: current.id, name, project: current.project, cwd: current.cwd } });
     }
-    showNotification({ title: `${name} ${action.why === "done" ? "has finished" : "needs you"}`, body: `${name} ${WHY[action.why]}${action.why === "stuck" && tinkers.has(current.environment) ? "; the Tinkerer has it" : ""}. · ${where}` });
+    tell({ title: `${name} ${action.why === "done" ? "has finished" : "needs you"}`, body: `${name} ${WHY[action.why]}${action.why === "stuck" && tinkers.has(current.environment) ? "; the Tinkerer has it" : ""}. · ${where}` }, { agentId: current.id, environment: current.environment });
   }
   if (action.do !== "nothing") broadcast([{ type: "agent-upsert", agent: { ...current } }]);
 }
@@ -1703,6 +1743,18 @@ http.on("upgrade", (req, socket, head) => {
 wss.on("connection", (ws) => {
   // Without a listener, a protocol error from one client would crash the hub.
   ws.on("error", () => ws.terminate());
+  // The one thing a page says over this connection: whether it will show notifications.
+  ws.on("message", (data) => {
+    try {
+      const said = JSON.parse(String(data)) as { type?: unknown; on?: unknown };
+      if (said.type !== "notifier") return;
+      if (said.on === true) notifiers.add(ws);
+      else notifiers.delete(ws);
+    } catch {
+      // not ours
+    }
+  });
+  ws.on("close", () => notifiers.delete(ws));
   send(ws, { type: "hello", hubVersion: HUB_VERSION, startedAt });
   send(ws, { type: "snapshot", ...withEnvironments() });
 });
@@ -1731,6 +1783,7 @@ function pollRegistry(): void {
   broadcast(reconcileSessions(state, live, now, UNREGISTERED_STALE_MS));
   broadcast(sweep(state, now));
   saveNames();
+  saveVillage();
   // The registry can be what notices a session has gone idle.
   for (const sessionId of waiters.keys()) tryWake(sessionId);
 }
@@ -1749,6 +1802,18 @@ http.on("error", (err: NodeJS.ErrnoException) => {
   }
   throw err;
 });
+
+// Villagers kept from before the restart are announced, so that whoever was waiting on the user is noticed again.
+if (restoredAgents.length > 0) {
+  console.log(`Kept ${restoredAgents.length} villager${restoredAgents.length === 1 ? "" : "s"} from before the restart`);
+  broadcast(restoredAgents.flatMap((agent) => (state.agents.has(agent.id) ? [{ type: "agent-upsert" as const, agent: { ...state.agents.get(agent.id)! } }] : [])));
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    saveVillage();
+    process.exit(0);
+  });
+}
 
 http.listen(HUB_PORT, HOST, () => {
   console.log(`Agentville is running at http://localhost:${HUB_PORT}`);

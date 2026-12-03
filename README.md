@@ -29,7 +29,9 @@ Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
   and so on. A speech
   bubble says what it is doing.
 - **Who needs you.** A villager waiting on a permission or an answer is marked,
-  counted in the header, and announced with a notification.
+  counted in the header, and announced with a notification. Let the page
+  show them ("Notices" in the header) and clicking one opens the village at
+  that villager.
 - **Who is waiting on something else.** A session that ended its turn with
   work still running behind it (a background command such as a CI watch, a
   monitor, a helper sent off by itself, a wake-up it set) is not resting, and

@@ -56,6 +56,23 @@ Notable changes to Agentville. The format follows
   - Where he keeps watch, a villager failing three times in five minutes
     becomes an issue for him instead of a note to the Mayor.
 
+### Fixed
+
+- Restarting the hub lost what it had been told only once. A villager that
+  was asking you something came back as merely resting, with its question gone
+  from the village. Now:
+  - The village is kept in `data/village.json` (who is waiting on you, what
+    each left running in the background, what each was asked) and read back
+    at start if it is less than ten minutes old. Where an environment keeps
+    no record, its villagers' words are left out of the file.
+  - A question the hub was holding when it stopped is put to it again when
+    it is back, for up to two minutes (`hooks/ask.sh`). The terminal's own
+    prompt is unaffected throughout.
+- Clicking a notification opened Script Editor. A village page can now show
+  the notifications itself ("Notices" in the header, once allowed in the
+  browser), and clicking one opens the village at the villager it is about.
+  With no page open, or the page not allowed, macOS shows them as before.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added

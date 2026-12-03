@@ -250,6 +250,14 @@ Then delete this folder and, if you want the village's records gone too, the
 Pairing is per browser, and `localhost` and `127.0.0.1` count as different
 sites to a browser: use the address the command opens.
 
+**Clicking a notification opens Script Editor.** That notification was shown
+by macOS on the hub's behalf, and macOS decides what clicking it opens. Click
+"Notices by macOS" in the village's header and allow notifications: they are
+then shown by the page ("Notices here"), and clicking one brings up the village
+at the villager it is about. This needs a village page open in some tab, and
+your browser allowed to notify in System Settings; with no page open, macOS
+shows them as before.
+
 **A question does not appear in the village.** Sessions started before the
 hooks were last installed do not have the asking hook; run
 `npm run hooks -- install` again as in step 2 and start a new session. Plans,

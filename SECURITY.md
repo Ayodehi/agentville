@@ -187,6 +187,10 @@ login only.
   nothing leaves without your approval, and why you should read a draft before
   sending it, including who it is addressed to.
 - **What you approve is on you.** A sent message goes out as you.
+- **The hub keeps the village on disk** so a restart does not forget it:
+  `data/village.json`, readable only by you, holds each villager's folder,
+  state, what it left running, and the start of what it was last asked. An
+  environment with its record switched off has those words left out.
 - **The optional debug log** (`AGENTVILLE_LOG_EVENTS=1`) writes your prompts
   and tool input to `data/events.jsonl` in plain text.
 
