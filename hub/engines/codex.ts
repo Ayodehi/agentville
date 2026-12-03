@@ -413,6 +413,6 @@ export class RolloutWatcher {
 
 export const codexAdapter: EngineAdapter = {
   name: "codex",
-  label: ENGINE_LABELS.codex!,
+  label: ENGINE_LABELS.codex,
   watch: (environment, emit) => new RolloutWatcher(environment, emit).start(),
 };

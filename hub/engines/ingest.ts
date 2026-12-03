@@ -55,18 +55,22 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
   // The village and engine a session belongs to are fixed by the first event seen from it.
   if (!state.sessionEnvironment.has(event.session)) state.sessionEnvironment.set(event.session, context.environment);
   const known = state.sessionEngine.get(event.session) ?? { engine: context.engine, model: null };
-  if (event.model && !event.agent) known.model = event.model;
+  // Posted events are anyone's JSON: a model is kept only as a short string.
+  const model = typeof event.model === "string" && event.model.trim() ? clip(event.model.trim(), 80) : null;
+  // The cleaned model is the only one that goes on, including into the hook event this is lowered to.
+  event = { ...event, model: model ?? undefined };
+  if (model && !event.agent) known.model = model;
   state.sessionEngine.set(event.session, known);
 
   const facts = factsFor(ledger, id, context.engine);
-  if (event.model) facts.model = event.model;
+  if (model) facts.model = model;
   else if (event.agent) facts.model ??= known.model;
 
   const out: StateMessage[] = [];
   // A model can change mid-session; the villager shows the latest.
   const agent = state.agents.get(id);
-  const modelChanged = !!agent && !!event.model && agent.model !== event.model;
-  if (agent && event.model) agent.model = event.model;
+  const modelChanged = !!agent && !!model && agent.model !== model;
+  if (agent && model) agent.model = model;
 
   switch (event.kind) {
     case "turn-start":

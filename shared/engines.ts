@@ -5,17 +5,18 @@
 import type { Agent } from "./events.ts";
 
 /** Each engine's name as people see it. The hub's adapters take their labels from here, so there is one list. */
-export const ENGINE_LABELS: Record<string, string> = {
+export const ENGINE_LABELS = {
   codex: "Codex",
-  opencode: "OpenCode",
   events: "Events",
-};
+} as const satisfies Record<string, string>;
 
 /** The badge for an agent's engine, or null for Claude Code. An engine without a label here shows its own name. */
 export function engineBadge(agent: Pick<Agent, "engine">): string | null {
   const engine = agent.engine ?? "claude";
   if (engine === "claude") return null;
-  return ENGINE_LABELS[engine] ?? engine;
+  if (!engine.trim()) return null;
+  // Own keys only: "constructor" is an engine name, not Object's.
+  return Object.hasOwn(ENGINE_LABELS, engine) ? ENGINE_LABELS[engine as keyof typeof ENGINE_LABELS] : engine;
 }
 
 /**
@@ -23,7 +24,8 @@ export function engineBadge(agent: Pick<Agent, "engine">): string | null {
  * "openrouter/anthropic/claude-opus-5-5" become "glm-5.3" and "opus-5-5"),
  * then Claude's "claude-" prefix.
  */
-export function modelLabel(model: string | null | undefined): string | null {
-  const name = (model ?? "").trim().replace(/^.*\//, "").replace(/^claude-/, "");
+export function modelLabel(model: unknown): string | null {
+  if (typeof model !== "string") return null;
+  const name = model.replace(/^.*\//, "").trim().replace(/^claude-/, "");
   return name || null;
 }

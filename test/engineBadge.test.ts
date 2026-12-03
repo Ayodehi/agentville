@@ -7,7 +7,6 @@ test("Claude Code goes unmarked; other engines get a badge", () => {
   assert.equal(engineBadge({}), null);
   assert.equal(engineBadge({ engine: "claude" }), null);
   assert.equal(engineBadge({ engine: "codex" }), "Codex");
-  assert.equal(engineBadge({ engine: "opencode" }), "OpenCode");
   assert.equal(engineBadge({ engine: "something-new" }), "something-new");
 });
 
@@ -29,6 +28,20 @@ test("routed Claude models read the same as native ones", () => {
 });
 
 test("the hub's adapters take their labels from the same list as the badge", () => {
-  for (const adapter of ADAPTERS.values()) assert.equal(adapter.label, ENGINE_LABELS[adapter.name], adapter.name);
+  for (const adapter of ADAPTERS.values()) {
+    assert.equal(typeof adapter.label, "string", adapter.name);
+    assert.equal(adapter.label, (ENGINE_LABELS as Record<string, string>)[adapter.name], adapter.name);
+  }
+});
+
+test("an engine named like an Object property is shown by its name, and a blank one gets no badge", () => {
+  assert.equal(engineBadge({ engine: "constructor" }), "constructor");
+  assert.equal(engineBadge({ engine: "__proto__" }), "__proto__");
+  assert.equal(engineBadge({ engine: " " }), null);
+});
+
+test("a model that is not a string is no model", () => {
+  for (const model of [12345, {}, [], true]) assert.equal(modelLabel(model), null);
+  assert.equal(modelLabel("x/ y"), "y");
 });
 

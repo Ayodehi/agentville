@@ -33,7 +33,7 @@ export interface EngineAdapter {
  */
 const plainEvents: EngineAdapter = {
   name: "events",
-  label: ENGINE_LABELS.events!,
+  label: ENGINE_LABELS.events,
   translator: () => (posted) => (posted && typeof posted === "object" && typeof (posted as { kind?: unknown }).kind === "string" ? [posted as EngineEvent] : []),
 };
 

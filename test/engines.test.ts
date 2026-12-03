@@ -177,3 +177,13 @@ test("the plain events adapter passes normalized events through", () => {
   assert.deepEqual(translate({ kind: "turn-end", session: S }), [{ kind: "turn-end", session: S }]);
   assert.deepEqual(translate("nonsense"), []);
 });
+
+test("a posted model that is not a short string is not kept", () => {
+  const { state } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: 12345 as unknown as string },
+    { kind: "turn-start", session: S, prompt: "go", model: "   " },
+  ]);
+  assert.equal(state.agents.get(S)!.model ?? null, null);
+  const long = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model: "m".repeat(5000) }]);
+  assert.ok((long.state.agents.get(S)!.model ?? "").length <= 80);
+});
