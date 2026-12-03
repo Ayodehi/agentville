@@ -3,6 +3,7 @@
 import * as Phaser from "phaser";
 import { CELL_H, CELL_W, type CharacterManifest } from "../../../shared/characters.ts";
 import { addAmbient } from "./ambient.ts";
+import { pinchStep, type Touches } from "./pinch.ts";
 import { createPlaceholderMap, MAP_TEXTURE } from "./placeholderMap.ts";
 import { Residents, characterTexture } from "./residents.ts";
 import { BUILDINGS, MAP_IMAGE, WORLD, doorOf } from "./villageData.ts";
@@ -30,6 +31,8 @@ export class VillageScene extends Phaser.Scene {
   private labelTop = 0;
   private allLabels = false;
   private hovered: string | null = null;
+  /** Where two fingers were at the last step of a pinch; null when there is no pinch. */
+  private pinching: Touches | null = null;
   private keys?: Record<"up" | "down" | "left" | "right" | "w" | "a" | "s" | "d", Phaser.Input.Keyboard.Key>;
 
   constructor() {
@@ -94,14 +97,9 @@ export class VillageScene extends Phaser.Scene {
     this.allLabels = MAP_IMAGE === null;
     this.showLabels();
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      const at = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const over = BUILDINGS.find(
-        (b) => Math.abs(at.x - b.x) <= b.w / 2 + 10 && at.y <= b.y + 15 && at.y >= b.y - b.h - 40,
-      );
-      const id = over?.id ?? null;
-      if (id === this.hovered) return;
-      this.hovered = id;
-      this.showLabels();
+      // A finger only moves while it is down, dragging the map: names follow a tap instead (see setUpCamera).
+      if (pointer.wasTouch) return;
+      this.showLabelAt(pointer.x, pointer.y);
     });
     this.input.keyboard?.on("keydown-L", () => {
       this.allLabels = !this.allLabels;
@@ -126,6 +124,16 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** Show the name of the building at this point of the screen, if there is one. */
+  private showLabelAt(screenX: number, screenY: number): void {
+    const at = this.cameras.main.getWorldPoint(screenX, screenY);
+    const over = BUILDINGS.find((b) => Math.abs(at.x - b.x) <= b.w / 2 + 10 && at.y <= b.y + 15 && at.y >= b.y - b.h - 40);
+    const id = over?.id ?? null;
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.showLabels();
+  }
+
   private showLabels(): void {
     for (const [id, texts] of this.labels) {
       for (const text of texts) text.setVisible(this.allLabels || id === this.hovered);
@@ -142,14 +150,38 @@ export class VillageScene extends Phaser.Scene {
 
     // A press and release without moving is a click on a resident (or on nothing).
     this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      // Lifting the fingers after a pinch is not a tap.
+      if (this.pinching !== null) {
+        if (!this.input.pointer1.isDown && !this.input.pointer2?.isDown) this.pinching = null;
+        return;
+      }
       if (Math.hypot(pointer.upX - pointer.downX, pointer.upY - pointer.downY) > 5) return;
       const at = camera.getWorldPoint(pointer.upX, pointer.upY);
-      this.onPick?.(this.residents?.pick(at.x, at.y) ?? null);
+      const picked = this.residents?.pick(at.x, at.y) ?? null;
+      // With no hover on a touch screen, tapping a building shows its name.
+      if (pointer.wasTouch && picked === null) this.showLabelAt(pointer.upX, pointer.upY);
+      this.onPick?.(picked);
     });
 
     // Drag to pan. Taking the camera by hand stops it following anyone.
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.isDown) return;
+      // Two fingers: pinch to zoom, and move them together to pan.
+      const a = this.input.pointer1;
+      const b = this.input.pointer2;
+      if (a?.isDown && b?.isDown) {
+        const now = { ax: a.x, ay: a.y, bx: b.x, by: b.y };
+        if (this.pinching) {
+          const step = pinchStep(this.pinching, now, camera.zoom);
+          this.zoomAt(step.focusX, step.focusY, step.zoom);
+          camera.scrollX -= step.panX / camera.zoom;
+          camera.scrollY -= step.panY / camera.zoom;
+        }
+        this.pinching = now;
+        this.following = null;
+        return;
+      }
+      // The finger left on the glass after a pinch does not drag until it is lifted too.
+      if (!pointer.isDown || this.pinching !== null) return;
       if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) > 5) this.following = null;
       camera.scrollX -= (pointer.x - pointer.prevPosition.x) / camera.zoom;
       camera.scrollY -= (pointer.y - pointer.prevPosition.y) / camera.zoom;

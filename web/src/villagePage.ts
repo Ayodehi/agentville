@@ -21,8 +21,17 @@ const game = new Phaser.Game({
   backgroundColor: "#14121f",
   pixelArt: true,
   scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" },
+  // Two fingers on a touch screen: pinch to zoom.
+  input: { activePointers: 2 },
   scene: [VillageScene],
 });
+
+// The map's box changes when a phone is folded, unfolded or turned, or when the
+// side panel comes and goes: the canvas follows it at once. The camera keeps its
+// zoom and place; nothing is reloaded, so the selection and anything half-typed stay.
+const gameEl = document.getElementById("game")!;
+new ResizeObserver(() => game.scale.refresh()).observe(gameEl);
+window.visualViewport?.addEventListener("resize", () => game.scale.refresh());
 
 // For debugging and for scripts/shot.ts, which exports the map as a layout reference.
 const sound = new Soundscape();
@@ -213,6 +222,8 @@ function render(): void {
   const waiting = all.filter((a) => a.status === "waiting").length;
   waitingEl.hidden = waiting === 0;
   waitingEl.textContent = `${waiting} waiting on you`;
+  waitingEl.title = "Go to the next one waiting on you";
+  document.body.classList.toggle("selecting", selected !== null);
   document.title = waiting > 0 ? `(${waiting}) Agentville` : "Agentville";
   sound.waiting(waiting);
 
@@ -276,7 +287,12 @@ async function loadDetails(): Promise<void> {
   render();
 }
 
+/** On the narrowest screens the windows are a list under the map; a new selection is shown from its top. */
+const panelsEl = document.getElementById("panels")!;
+const narrow = window.matchMedia("(max-width: 559px)");
+
 function select(id: string | null, moveCamera: boolean): void {
+  if (id !== selected && narrow.matches) panelsEl.scrollTop = 0;
   if (id !== selected) details = null;
   if (id !== selected) history = [];
   if (id !== selected && id !== null) sound.play("select");
@@ -286,6 +302,13 @@ function select(id: string | null, moveCamera: boolean): void {
   render();
   void loadDetails();
 }
+
+// "N waiting on you" takes you to each of them in turn: on a phone it is the quickest way to whoever needs you.
+waitingEl.addEventListener("click", () => {
+  const waitingIds = [...agents.values()].filter((agent) => agent.status === "waiting").sort((a, b) => a.startedAt - b.startedAt).map((agent) => agent.id);
+  select(cycle(waitingIds, selected), true);
+});
+document.getElementById("back")!.addEventListener("click", () => select(null, false));
 
 window.setInterval(() => {
   if (selected) void loadDetails();

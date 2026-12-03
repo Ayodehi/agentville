@@ -2,7 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14121f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Agentville</title>
     <style>
       :root {
@@ -123,7 +130,7 @@
       #environments button:hover { border-color: rgba(201, 164, 92, 0.5); }
       #environments button.current { border-color: var(--gold); color: var(--gold); }
       #environments button.blocked { color: #ff6b5e; animation: pulse 1.1s ease-in-out infinite; }
-      #waiting { color: #ff6b5e; font-weight: bold; animation: pulse 1.1s ease-in-out infinite; }
+      #waiting { padding: 0; background: none; border: 0; color: #ff6b5e; font: inherit; font-weight: bold; cursor: pointer; animation: pulse 1.1s ease-in-out infinite; }
       @keyframes pulse { 50% { opacity: 0.45; } }
 
       /* RPG-style windows over the village. */
@@ -335,14 +342,75 @@
       .dialogue .said { margin: 0.25rem 0 0; max-height: 10rem; overflow-y: auto; font-size: 0.86rem; }
       [hidden] { display: none !important; }
       #placeholder { right: 0.7rem; color: #f0c14b; }
+      /*
+       * Phones, a foldable's inner screen, small tablets and narrow windows.
+       * Laid out by width alone, so folding or unfolding a phone, or turning it,
+       * moves the same windows around without a reload: the selection, the
+       * camera, the scroll and a half-typed reply all stay where they were.
+       * Wide windows (1100px and up) keep the layout above, unchanged.
+       */
+      :root { --top: calc(2.9rem + env(safe-area-inset-top, 0px)); --side: min(26rem, 46vw); --strip: 32dvh; }
+      #back { display: none; }
+      @media (max-width: 1099px) {
+        header {
+          height: var(--top); align-items: center; gap: 0.9rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+          padding: calc(0.3rem + env(safe-area-inset-top, 0px)) max(0.8rem, env(safe-area-inset-right, 0px)) 0.3rem max(0.8rem, env(safe-area-inset-left, 0px));
+        }
+        header button, header a { min-height: 44px; display: inline-flex; align-items: center; }
+        #waiting { padding: 0 0.7rem; border: 1px solid #ff6b5e; border-radius: 6px; background: rgba(255, 107, 94, 0.12); }
+        #game { touch-action: none; }
+        /* Keyboard help is for keyboards; the placeholder note would cover the list. */
+        #hint, #placeholder { display: none; }
+        #panels {
+          position: fixed; z-index: 1; box-sizing: border-box;
+          display: flex; flex-direction: column; gap: 0.6rem;
+          overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+          padding: 0.6rem max(0.6rem, env(safe-area-inset-right, 0px)) max(0.6rem, env(safe-area-inset-bottom, 0px)) max(0.6rem, env(safe-area-inset-left, 0px));
+        }
+        #panels .window { position: static; inset: auto; transform: none; width: auto; max-height: none; overflow: visible; flex: none; }
+        #panels .party.folded { width: auto; }
+        /* What you can answer first, then the details, then everyone else. */
+        .dialogue { order: 1; }
+        .status { order: 2; }
+        .party { order: 3; }
+        .member, .fold { min-height: 44px; }
+        .member { padding: 0.35rem 0.5rem; margin-bottom: 0.2rem; }
+        .speak input, .speak button, .ask button, .ask input[type="text"], .proposal button, .issue button, .settings-link, #settings button { min-height: 44px; }
+        /* Smaller than 16px and iOS zooms the whole page into the field. */
+        .speak input, .ask input[type="text"], .proposal textarea, .rename { font-size: 16px; }
+        .asking { max-height: none; }
+        .ask .option { min-height: 44px; align-items: center; }
+        .renamable, dd.project { cursor: pointer; }
+        #settings { top: calc(var(--top) + 0.5rem); max-height: calc(100dvh - var(--top) - 1rem - env(safe-area-inset-bottom, 0px)); }
+        #mixer { top: calc(var(--top) + 0.5rem); }
+        #empty { top: calc(var(--top) + 1rem); max-height: calc(100dvh - var(--top) - 2rem); overflow-y: auto; }
+      }
+      /* The inner screen of a foldable, a small tablet, a narrow window: the map, and everything else beside it. */
+      @media (min-width: 560px) and (max-width: 1099px) {
+        #game { inset: var(--top) var(--side) 0 0; }
+        #panels { top: var(--top); right: 0; bottom: 0; width: var(--side); background: var(--bg); border-left: 3px double var(--gold); }
+        #panels .party { order: 0; max-height: 14rem; overflow-y: auto; }
+      }
+      /* A phone's own screen, or a foldable's cover screen: who needs you first, the map as a strip above. */
+      @media (max-width: 559px) {
+        h1, #counts, header a[href="/feed.html"] { display: none; }
+        body.selecting #back { display: inline-flex; padding: 0 0.6rem; background: none; border: 1px solid var(--gold); border-radius: 6px; color: var(--gold); font: inherit; cursor: pointer; }
+        #status { font-size: 0; }
+        #status::before { content: "\25CF"; font-size: 0.9rem; }
+        #game { inset: var(--top) 0 auto 0; height: var(--strip); }
+        #panels { top: calc(var(--top) + var(--strip)); left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 3px double var(--gold); }
+        .member .who strong { font-size: 0.95rem; }
+        .member .who span { font-size: 0.82rem; }
+      }
     </style>
   </head>
   <body>
     <div id="game"></div>
     <header>
+      <button id="back" type="button" title="Back to the village (Esc)">&lsaquo; Village</button>
       <h1>Agentville</h1>
       <span id="counts"></span>
-      <span id="waiting" hidden></span>
+      <button id="waiting" type="button" hidden></button>
       <span id="unpaired" hidden>View only &middot; <code>npm run pair</code></span>
       <span id="environments" hidden></span>
       <a id="demo-exit" href="/" hidden>Demo village &middot; back to yours &rarr;</a>
