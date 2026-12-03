@@ -290,6 +290,18 @@ async function loadDetails(): Promise<void> {
 /** On the narrowest screens the windows are a list under the map; a new selection is shown from its top. */
 const panelsEl = document.getElementById("panels")!;
 const narrow = window.matchMedia("(max-width: 559px)");
+// Each layout keeps its own place in the windows, so folding a phone and unfolding it again comes back to where you were.
+const panelScroll = { narrow: 0, wide: 0 };
+const layout = (): "narrow" | "wide" => (narrow.matches ? "narrow" : "wide");
+let shownLayout = layout();
+panelsEl.addEventListener("scroll", () => {
+  // The browser trims the scroll while the size changes; that is not the user moving.
+  if (layout() === shownLayout) panelScroll[shownLayout] = panelsEl.scrollTop;
+});
+narrow.addEventListener("change", () => {
+  shownLayout = layout();
+  requestAnimationFrame(() => (panelsEl.scrollTop = panelScroll[shownLayout]));
+});
 
 function select(id: string | null, moveCamera: boolean): void {
   if (id !== selected && narrow.matches) panelsEl.scrollTop = 0;

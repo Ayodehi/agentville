@@ -33,6 +33,8 @@ export class VillageScene extends Phaser.Scene {
   private hovered: string | null = null;
   /** Where two fingers were at the last step of a pinch; null when there is no pinch. */
   private pinching: Touches | null = null;
+  /** The world point in the middle of the view at the last frame, kept through a change of window size. */
+  private centre = { x: 0, y: 0 };
   private keys?: Record<"up" | "down" | "left" | "right" | "w" | "a" | "s" | "d", Phaser.Input.Keyboard.Key>;
 
   constructor() {
@@ -146,7 +148,12 @@ export class VillageScene extends Phaser.Scene {
     const camera = this.cameras.main;
     camera.setBounds(0, 0, WORLD.width, WORLD.height);
     this.fitToScreen(true);
-    this.scale.on(Phaser.Scale.Events.RESIZE, () => this.fitToScreen(false));
+    // A new window size (a phone folded or unfolded, a panel beside the map) keeps the same spot in the middle of the view.
+    this.scale.on(Phaser.Scale.Events.RESIZE, () => {
+      const { x, y } = this.centre;
+      this.fitToScreen(false);
+      if (x > 0 || y > 0) camera.centerOn(x, y);
+    });
 
     // A press and release without moving is a click on a resident (or on nothing).
     this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
@@ -276,6 +283,7 @@ export class VillageScene extends Phaser.Scene {
     this.residents?.update(delta);
     this.sizeLabels();
     const camera = this.cameras.main;
+    this.centre = { x: camera.midPoint.x, y: camera.midPoint.y };
     const target = this.following ? this.residents?.positionOf(this.following) : null;
     if (target) {
       const ease = 1 - Math.exp(-delta / 180);
