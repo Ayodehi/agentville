@@ -341,14 +341,31 @@ function removeSessionAgents(state: HubState, out: StateMessage[], sessionId: st
   state.hooked.delete(sessionId);
 }
 
+const CONTEXT_BLOCK = /^\s*<([A-Za-z][\w.:-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>\s*/;
+
+/**
+ * What the person asked, without the context an app that drives Claude Code puts
+ * in front of it (saved memories, instructions, each in its own tag). Empty when
+ * the prompt is nothing but such blocks.
+ */
+export function askedPart(prompt: string): string {
+  let rest = prompt;
+  for (let i = 0; i < 20; i++) {
+    const block = CONTEXT_BLOCK.exec(rest);
+    if (!block) break;
+    rest = rest.slice(block[0].length);
+  }
+  return rest.trim();
+}
+
 /** Prompts are not always typed by a person: reports from subagents arrive the same way. */
 function promptText(prompt: string): string {
   const start = prompt.trimStart();
   if (start.startsWith("<agent-message")) return "Received a report from another agent";
   if (start.startsWith("<task-notification") || start.startsWith("<system-reminder")) {
-    return "Received a background task update";
+    if (!askedPart(prompt)) return "Received a background task update";
   }
-  return clip(`Asked: ${prompt}`, 140);
+  return clip(`Asked: ${askedPart(prompt) || prompt}`, 140);
 }
 
 function finishSubagent(state: HubState, out: StateMessage[], agent: Agent, now: number): void {
@@ -469,7 +486,8 @@ export function applyEvent(
       if (event.prompt) {
         pushFeed(state, out, actor, "prompt", promptText(event.prompt), now);
         // Slash commands and system-injected turns are not the task; keep the last real ask.
-        if (!/^\s*[<\/]/.test(event.prompt)) actor.task = clip(event.prompt, 240);
+        const asked = askedPart(event.prompt);
+        if (asked && !/^[<\/]/.test(asked)) actor.task = clip(asked, 240);
       }
       break;
     }

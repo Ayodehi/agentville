@@ -73,6 +73,12 @@ Notable changes to Agentville. The format follows
   browser), and clicking one opens the village at the villager it is about.
   With no page open, or the page not allowed, macOS shows them as before.
 
+- A prompt that an app driving Claude Code wraps in its own context (saved
+  memories, instructions, each in a tag of its own) showed that context in the
+  town crier instead of what was asked, and never became the villager's task.
+  Complete tagged blocks at the start are now skipped; a prompt that is only
+  such blocks reads as before.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added
