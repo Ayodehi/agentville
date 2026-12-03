@@ -1,0 +1,5 @@
+Re-render this exact pixel art village map at high resolution with sharper, cleaner hand-placed pixels. Keep the composition identical: all eleven buildings, every road, the glowing blue rune channels, the crystal wellspring in the round plaza, the stone archway, the two garden benches, the pond with its jetty, the mine entrance, and the sea with its pier and moored boat all stay exactly where they are, with the same designs, colours and palette, and every door in the same position.
+
+Changes: no smoke or steam anywhere, leaving clean chimney tops; keep the roads completely clear of objects.
+
+Style: top-down 16-bit era fantasy RPG pixel art, three-quarter overhead view, limited warm saturated palette, soft dithering, dark one-pixel outlines, light from the upper left. No text, no labels, no people, no user interface, no border.

@@ -1,0 +1,8 @@
+A character sprite sheet for a top-down 16-bit era fantasy RPG, on a fully transparent background. A strict grid of 3 columns and 4 rows: 12 poses of the SAME character, each centred in an equal square cell with empty margin all round, the feet at the same height in every cell, the character the same size in every cell. No grid lines, no text, no labels, no shadows on the ground.
+
+Row 1: facing the viewer (walking down). Row 2: facing left. Row 3: facing right. Row 4: facing away (walking up, back view).
+In every row the three poses are: left foot forward mid-stride, standing still, right foot forward mid-stride. Big obvious strides with swinging arms.
+
+Character: CHARACTER.
+
+Style: chunky pixel art with crisp hand-placed pixels, three-quarter overhead view, stocky proportions about two and a half heads tall, large readable head, limited warm saturated palette, soft dithered shading, dark one-pixel outline, light from the upper left. Original design.

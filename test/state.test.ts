@@ -1,0 +1,300 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  applyEvent,
+  applySubagentMeta,
+  createState,
+  DONE_LINGER_MS,
+  reconcileSessions,
+  removeSession,
+  subagentKey,
+  sweep,
+  type HookEvent,
+} from "../hub/state.ts";
+
+const S = "session-1";
+const CWD = "/Users/someone/Projects/demo";
+
+function ev(name: string, extra: Partial<HookEvent> = {}): HookEvent {
+  return { hook_event_name: name, session_id: S, cwd: CWD, ...extra };
+}
+
+test("a session appears on its first event and leaves on SessionEnd", () => {
+  const state = createState();
+  applyEvent(state, ev("SessionStart", { source: "startup" }), 1000);
+  const main = state.agents.get(S)!;
+  assert.equal(main.kind, "main");
+  assert.equal(main.project, "demo");
+  assert.equal(main.status, "idle");
+
+  const out = applyEvent(state, ev("SessionEnd", { reason: "other" }), 2000);
+  assert.equal(state.agents.size, 0);
+  assert.ok(out.some((m) => m.type === "agent-remove" && m.id === S));
+});
+
+test("tool start and finish are paired by tool_use_id", () => {
+  const state = createState();
+  applyEvent(
+    state,
+    ev("PreToolUse", { tool_name: "Read", tool_use_id: "t1", tool_input: { file_path: `${CWD}/a.ts` } }),
+    1000,
+  );
+  applyEvent(
+    state,
+    ev("PreToolUse", { tool_name: "Bash", tool_use_id: "t2", tool_input: { command: "npm test" } }),
+    1001,
+  );
+  const main = state.agents.get(S)!;
+  assert.equal(main.status, "working");
+  assert.equal(main.currentAction?.text, "Running: npm test");
+
+  // Finishing the newer call falls back to the older one still in flight.
+  applyEvent(state, ev("PostToolUse", { tool_name: "Bash", tool_use_id: "t2" }), 1002);
+  assert.equal(main.currentAction?.text, "Reading a.ts");
+  applyEvent(state, ev("PostToolUse", { tool_name: "Read", tool_use_id: "t1" }), 1003);
+  assert.equal(main.currentAction, null);
+});
+
+test("Stop makes the agent idle and clears its action", () => {
+  const state = createState();
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "do the thing" }), 1000);
+  applyEvent(state, ev("PreToolUse", { tool_name: "Grep", tool_use_id: "t1", tool_input: { pattern: "x" } }), 1001);
+  applyEvent(state, ev("Stop"), 1002);
+  const main = state.agents.get(S)!;
+  assert.equal(main.status, "idle");
+  assert.equal(main.currentAction, null);
+});
+
+test("a permission request marks the agent as waiting until it acts again", () => {
+  const state = createState();
+  applyEvent(state, ev("PermissionRequest", { tool_name: "Bash", tool_input: { command: "rm x" } }), 1000);
+  assert.equal(state.agents.get(S)!.status, "waiting");
+  applyEvent(state, ev("PostToolUse", { tool_name: "Bash", tool_use_id: "t1" }), 1001);
+  assert.equal(state.agents.get(S)!.status, "working");
+});
+
+test("a subagent is linked to the agent whose spawn call created it", () => {
+  const state = createState();
+  // Main spawns A; A spawns B.
+  applyEvent(state, ev("PreToolUse", { tool_name: "Agent", tool_use_id: "spawn-a", tool_input: {} }), 1000);
+  applyEvent(state, ev("SubagentStart", { agent_id: "A", agent_type: "Explore" }), 1001, {
+    description: "Find the thing",
+    agentType: "Explore",
+    toolUseId: "spawn-a",
+  });
+  applyEvent(
+    state,
+    ev("PreToolUse", { agent_id: "A", agent_type: "Explore", tool_name: "Agent", tool_use_id: "spawn-b", tool_input: {} }),
+    1002,
+  );
+  applyEvent(state, ev("SubagentStart", { agent_id: "B", agent_type: "Plan" }), 1003, { toolUseId: "spawn-b" });
+
+  const a = state.agents.get(subagentKey(S, "A"))!;
+  const b = state.agents.get(subagentKey(S, "B"))!;
+  assert.equal(a.parentId, S);
+  assert.equal(a.name, "Find the thing");
+  assert.equal(b.parentId, a.id);
+  assert.equal(b.name, "Plan");
+});
+
+test("without metadata a subagent falls back to its session, and late metadata fixes it", () => {
+  const state = createState();
+  applyEvent(state, ev("PreToolUse", { tool_name: "Agent", tool_use_id: "spawn-a", tool_input: {} }), 1000);
+  applyEvent(state, ev("SubagentStart", { agent_id: "A", agent_type: "Explore" }), 1001);
+  applyEvent(state, ev("PreToolUse", { agent_id: "A", tool_name: "Agent", tool_use_id: "spawn-b", tool_input: {} }), 1002);
+  applyEvent(state, ev("SubagentStart", { agent_id: "B", agent_type: "Plan" }), 1003);
+  const b = state.agents.get(subagentKey(S, "B"))!;
+  assert.equal(b.parentId, S);
+
+  applySubagentMeta(state, S, "B", { description: "Design it", toolUseId: "spawn-b" });
+  assert.equal(b.parentId, subagentKey(S, "A"));
+  assert.equal(b.name, "Design it");
+});
+
+test("tool calls inside a subagent are attributed to it, even if it was never announced", () => {
+  const state = createState();
+  applyEvent(
+    state,
+    ev("PreToolUse", { agent_id: "Z", agent_type: "general-purpose", tool_name: "Read", tool_use_id: "t1", tool_input: {} }),
+    1000,
+  );
+  const z = state.agents.get(subagentKey(S, "Z"))!;
+  assert.equal(z.kind, "subagent");
+  assert.equal(z.currentAction?.tool, "Read");
+  assert.equal(state.agents.get(S)!.currentAction, null);
+});
+
+test("a finished subagent lingers, then is swept", () => {
+  const state = createState();
+  applyEvent(state, ev("SubagentStart", { agent_id: "A", agent_type: "Explore" }), 1000);
+  applyEvent(state, ev("SubagentStop", { agent_id: "A", agent_type: "Explore" }), 2000);
+  const key = subagentKey(S, "A");
+  assert.equal(state.agents.get(key)!.status, "done");
+
+  assert.equal(sweep(state, 2000 + DONE_LINGER_MS - 1).length, 0);
+  const out = sweep(state, 2000 + DONE_LINGER_MS);
+  assert.deepEqual(out, [{ type: "agent-remove", id: key }]);
+  assert.ok(state.agents.has(S));
+});
+
+test("the registry seeds sessions the hub has not heard from", () => {
+  const state = createState();
+  const out = reconcileSessions(
+    state,
+    [{ sessionId: "s2", cwd: "/x/other", name: "other-a1", status: "busy", startedAt: 500 }],
+    1000,
+    60_000,
+  );
+  const agent = state.agents.get("s2")!;
+  assert.equal(agent.name, "other-a1");
+  assert.equal(agent.status, "working");
+  assert.equal(agent.startedAt, 500);
+  assert.equal(out.length, 1);
+  // A second identical poll changes nothing.
+  const same = [{ sessionId: "s2", cwd: "/x/other", name: "other-a1", status: "busy" }];
+  assert.equal(reconcileSessions(state, same, 2000, 60_000).length, 0);
+  // With no hooks from the session, the registry status is mirrored as it changes.
+  reconcileSessions(state, [{ ...same[0]!, status: "idle" }], 3000, 60_000);
+  assert.equal(agent.status, "idle");
+});
+
+test("sessions missing from the registry are dropped only once stale", () => {
+  const state = createState();
+  applyEvent(state, ev("SessionStart", { source: "startup" }), 1000);
+  applyEvent(state, ev("SubagentStart", { agent_id: "A" }), 1000);
+  assert.equal(reconcileSessions(state, [], 5000, 60_000).length, 0);
+  reconcileSessions(state, [], 70_000, 60_000);
+  assert.equal(state.agents.size, 0);
+});
+
+test("removeSession removes the main agent and its subagents", () => {
+  const state = createState();
+  applyEvent(state, ev("SubagentStart", { agent_id: "A" }), 1000);
+  const out = removeSession(state, S);
+  assert.equal(out.length, 2);
+  assert.equal(state.agents.size, 0);
+});
+
+test("the feed is capped", () => {
+  const state = createState();
+  for (let i = 0; i < 600; i++) {
+    applyEvent(state, ev("PreToolUse", { tool_name: "Read", tool_use_id: `t${i}`, tool_input: {} }), 1000 + i);
+  }
+  assert.equal(state.feed.length, 500);
+});
+
+test("a finish that arrives before its start does not leave a stuck action", () => {
+  const state = createState();
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "go" }), 1000);
+  applyEvent(state, ev("PostToolUse", { tool_name: "Read", tool_use_id: "t1" }), 1001);
+  applyEvent(state, ev("PreToolUse", { tool_name: "Read", tool_use_id: "t1", tool_input: {} }), 1002);
+  assert.equal(state.agents.get(S)!.currentAction, null);
+});
+
+test("a late finish after Stop does not make an idle agent look busy", () => {
+  const state = createState();
+  applyEvent(state, ev("PreToolUse", { tool_name: "Read", tool_use_id: "t1", tool_input: {} }), 1000);
+  applyEvent(state, ev("Stop"), 1001);
+  applyEvent(state, ev("PostToolUse", { tool_name: "Read", tool_use_id: "t1" }), 1002);
+  assert.equal(state.agents.get(S)!.status, "idle");
+});
+
+test("a new prompt clears tools left over from an interrupted turn", () => {
+  const state = createState();
+  applyEvent(state, ev("PreToolUse", { tool_name: "Bash", tool_use_id: "t1", tool_input: { command: "sleep 99" } }), 1000);
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "never mind" }), 2000);
+  assert.equal(state.agents.get(S)!.currentAction, null);
+});
+
+test("a permission request is not hidden by its own tool start arriving late", () => {
+  const state = createState();
+  applyEvent(state, ev("PermissionRequest", { tool_name: "Bash", tool_input: { command: "rm x" } }), 1000);
+  applyEvent(state, ev("PreToolUse", { tool_name: "Bash", tool_use_id: "t1", tool_input: { command: "rm x" } }), 1005);
+  assert.equal(state.agents.get(S)!.status, "waiting");
+  applyEvent(state, ev("PostToolUse", { tool_name: "Bash", tool_use_id: "t1" }), 9000);
+  assert.equal(state.agents.get(S)!.status, "working");
+});
+
+test("an interrupted turn is noticed through the registry going idle", () => {
+  const state = createState();
+  applyEvent(state, ev("PreToolUse", { tool_name: "Bash", tool_use_id: "t1", tool_input: {} }), 1000);
+  const live = [{ sessionId: S, cwd: CWD, status: "idle" }];
+  reconcileSessions(state, live, 5000, 60_000);
+  assert.equal(state.agents.get(S)!.status, "working"); // too soon to be sure
+  reconcileSessions(state, live, 20_000, 60_000);
+  assert.equal(state.agents.get(S)!.status, "idle");
+  assert.equal(state.agents.get(S)!.currentAction, null);
+});
+
+test("late events just after a subagent finishes are ignored; later ones revive it", () => {
+  const state = createState();
+  applyEvent(state, ev("SubagentStart", { agent_id: "A" }), 1000);
+  applyEvent(state, ev("SubagentStop", { agent_id: "A" }), 2000);
+  const a = state.agents.get(subagentKey(S, "A"))!;
+  applyEvent(state, ev("PreToolUse", { agent_id: "A", tool_name: "Read", tool_use_id: "t1", tool_input: {} }), 2100);
+  assert.equal(a.status, "done");
+  assert.equal(a.currentAction, null);
+  applyEvent(state, ev("PreToolUse", { agent_id: "A", tool_name: "Read", tool_use_id: "t2", tool_input: {} }), 30_000);
+  assert.equal(a.status, "working");
+  assert.equal(a.endedAt, null);
+});
+
+test("a subagent that never reports finishing is eventually removed", () => {
+  const state = createState();
+  applyEvent(state, ev("SubagentStart", { agent_id: "A" }), 1000);
+  assert.equal(sweep(state, 1000 + 29 * 60_000).length, 0);
+  sweep(state, 1000 + 31 * 60_000);
+  assert.ok(!state.agents.has(subagentKey(S, "A")));
+  assert.ok(state.agents.has(S));
+});
+
+test("children of a removed subagent move up to its parent", () => {
+  const state = createState();
+  applyEvent(state, ev("PreToolUse", { tool_name: "Agent", tool_use_id: "spawn-a", tool_input: {} }), 1000);
+  applyEvent(state, ev("SubagentStart", { agent_id: "A" }), 1001, { toolUseId: "spawn-a" });
+  applyEvent(state, ev("PreToolUse", { agent_id: "A", tool_name: "Agent", tool_use_id: "spawn-b", tool_input: {} }), 1002);
+  applyEvent(state, ev("SubagentStart", { agent_id: "B" }), 1003, { toolUseId: "spawn-b" });
+  applyEvent(state, ev("SubagentStop", { agent_id: "A" }), 2000);
+  const out = sweep(state, 2000 + DONE_LINGER_MS);
+  const b = state.agents.get(subagentKey(S, "B"))!;
+  assert.equal(b.parentId, S);
+  assert.ok(out.some((m) => m.type === "agent-upsert" && m.agent.id === b.id));
+});
+
+test("a foreground spawn call returning finishes its subagent; a background launch does not", () => {
+  const state = createState();
+  applyEvent(state, ev("PreToolUse", { tool_name: "Agent", tool_use_id: "fg", tool_input: {} }), 1000);
+  applyEvent(state, ev("SubagentStart", { agent_id: "F" }), 1001, { toolUseId: "fg" });
+  applyEvent(state, ev("PreToolUse", { tool_name: "Agent", tool_use_id: "bg", tool_input: {} }), 1002);
+  applyEvent(state, ev("SubagentStart", { agent_id: "B" }), 1003, { toolUseId: "bg" });
+
+  applyEvent(state, ev("PostToolUse", { tool_name: "Agent", tool_use_id: "bg", tool_response: { status: "async_launched" } }), 1004);
+  assert.equal(state.agents.get(subagentKey(S, "B"))!.status, "working");
+
+  applyEvent(state, ev("PostToolUse", { tool_name: "Agent", tool_use_id: "fg", tool_response: { status: "completed" } }), 5000);
+  assert.equal(state.agents.get(subagentKey(S, "F"))!.status, "done");
+  assert.equal(state.agents.get(subagentKey(S, "B"))!.status, "working");
+});
+
+test("a stop for a subagent the hub never saw is ignored", () => {
+  const state = createState();
+  applyEvent(state, ev("SubagentStop", { agent_id: "ghost", agent_type: "" }), 1000);
+  assert.ok(!state.agents.has(subagentKey(S, "ghost")));
+});
+
+test("an agent's task is its latest real prompt, or what a helper was summoned for", () => {
+  const state = createState();
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "fix the login bug" }), 1000);
+  assert.equal(state.agents.get(S)!.task, "fix the login bug");
+  // Slash commands and system-injected turns do not replace it.
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "/compact" }), 2000);
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "<task-notification>done</task-notification>" }), 3000);
+  assert.equal(state.agents.get(S)!.task, "fix the login bug");
+
+  applyEvent(state, ev("SubagentStart", { agent_id: "A", agent_type: "Explore" }), 4000, { description: "Find the session code" });
+  assert.equal(state.agents.get(subagentKey(S, "A"))!.task, "Find the session code");
+  applyEvent(state, ev("SubagentStart", { agent_id: "B", agent_type: "Plan" }), 4001);
+  assert.equal(state.agents.get(subagentKey(S, "B"))!.task, null);
+  applySubagentMeta(state, S, "B", { description: "Plan the fix" });
+  assert.equal(state.agents.get(subagentKey(S, "B"))!.task, "Plan the fix");
+});

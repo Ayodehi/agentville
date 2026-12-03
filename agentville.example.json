@@ -1,0 +1,11 @@
+{
+  "environments": [
+    {
+      "id": "work",
+      "name": "Work",
+      "configDir": "~/.claude",
+      "mayor": { "enabled": false },
+      "messenger": { "enabled": false }
+    }
+  ]
+}

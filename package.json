@@ -1,0 +1,43 @@
+{
+  "name": "agentville",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A live fantasy village of Claude Code agents",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ayodehi/agentville.git"
+  },
+  "homepage": "https://github.com/Ayodehi/agentville#readme",
+  "bugs": {
+    "url": "https://github.com/Ayodehi/agentville/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "tsx hub/index.ts",
+    "dev": "tsx watch --include 'shared/**' hub/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "hooks": "tsx scripts/hooks.ts",
+    "shot": "tsx scripts/shot.ts",
+    "characters": "tsx scripts/characters.ts",
+    "sounds": "tsx scripts/sounds.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "phaser": "^3.90.0",
+    "vite": "^7.0.0",
+    "ws": "^8.18.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.13",
+    "sharp": "^0.35.6",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

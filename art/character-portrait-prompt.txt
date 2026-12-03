@@ -1,0 +1,5 @@
+A single full-body character sprite for a top-down 16-bit era fantasy RPG, on a fully transparent background, standing still and facing the viewer, centred with empty margin above the head and below the feet. No text, no ground shadow.
+
+Character: CHARACTER.
+
+Style: chunky pixel art with crisp hand-placed pixels, three-quarter overhead view, stocky proportions about two and a half heads tall, large readable head, limited warm saturated palette, soft dithered shading, dark one-pixel outline, light from the upper left. Original design.

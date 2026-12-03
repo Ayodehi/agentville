@@ -1,0 +1,128 @@
+{
+  "cell": {
+    "w": 96,
+    "h": 128
+  },
+  "characters": [
+    {
+      "id": "knight",
+      "name": "Storm Knight",
+      "pool": "hero"
+    },
+    {
+      "id": "ranger",
+      "name": "Fox Ranger",
+      "pool": "hero"
+    },
+    {
+      "id": "pyromancer",
+      "name": "Ember Mage",
+      "pool": "hero"
+    },
+    {
+      "id": "runesmith",
+      "name": "Rune-smith",
+      "pool": "hero"
+    },
+    {
+      "id": "duelist",
+      "name": "Masked Duelist",
+      "pool": "hero"
+    },
+    {
+      "id": "druid",
+      "name": "Antler Druid",
+      "pool": "hero"
+    },
+    {
+      "id": "astronomer",
+      "name": "Star Reader",
+      "pool": "hero"
+    },
+    {
+      "id": "bard",
+      "name": "Road Bard",
+      "pool": "hero"
+    },
+    {
+      "id": "captain",
+      "name": "Sea Captain",
+      "pool": "hero"
+    },
+    {
+      "id": "paladin",
+      "name": "Dawn Warden",
+      "pool": "hero"
+    },
+    {
+      "id": "pathfinder",
+      "name": "Pathfinder",
+      "pool": "scout"
+    },
+    {
+      "id": "tracker",
+      "name": "Owl Tracker",
+      "pool": "scout"
+    },
+    {
+      "id": "courier",
+      "name": "Lantern Courier",
+      "pool": "scout"
+    },
+    {
+      "id": "mapmaker",
+      "name": "Map-maker",
+      "pool": "scholar"
+    },
+    {
+      "id": "scribe",
+      "name": "Ink Scribe",
+      "pool": "scholar"
+    },
+    {
+      "id": "sage",
+      "name": "Old Sage",
+      "pool": "scholar"
+    },
+    {
+      "id": "apprentice",
+      "name": "Forge Apprentice",
+      "pool": "journeyman"
+    },
+    {
+      "id": "herbalist",
+      "name": "Herb Gatherer",
+      "pool": "journeyman"
+    },
+    {
+      "id": "tinker",
+      "name": "Tinker",
+      "pool": "journeyman"
+    },
+    {
+      "id": "stablehand",
+      "name": "Stable Hand",
+      "pool": "journeyman"
+    },
+    {
+      "id": "squire",
+      "name": "Young Squire",
+      "pool": "journeyman"
+    },
+    {
+      "id": "golem",
+      "name": "Moss Golem",
+      "pool": "construct"
+    },
+    {
+      "id": "clockwork",
+      "name": "Clockwork Knight",
+      "pool": "construct"
+    },
+    {
+      "id": "sprite",
+      "name": "Lantern Sprite",
+      "pool": "construct"
+    }
+  ]
+}

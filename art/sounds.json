@@ -1,0 +1,170 @@
+[
+  {
+    "id": "ambience",
+    "kind": "loop",
+    "seconds": 22,
+    "prompt": "Calm countryside morning ambience: gentle songbirds, a light breeze through leafy trees, very distant sheep bell, no people, no music, soft and steady"
+  },
+  {
+    "id": "forge",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "forge",
+    "prompt": "Blacksmith at work heard from outside a small forge: steady unhurried hammer strikes on an anvil, soft bellows breathing, low fire crackle, no voices, no music"
+  },
+  {
+    "id": "workshop",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "workshop",
+    "prompt": "Alchemist's workshop: a cauldron bubbling steadily, occasional small glass bottle clinks, faint fizzing, no voices, no music"
+  },
+  {
+    "id": "tavern",
+    "kind": "loop",
+    "seconds": 15,
+    "place": "tavern",
+    "prompt": "Cosy medieval tavern heard through an open door: muffled cheerful crowd murmur with no clear words, wooden mugs set down, a hearth fire crackling, no music"
+  },
+  {
+    "id": "library",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "library",
+    "prompt": "Quiet old library room: slow turning of heavy paper pages, a quill scratching on parchment, a soft wooden chair creak, very quiet, no voices, no music"
+  },
+  {
+    "id": "guild",
+    "kind": "loop",
+    "seconds": 10,
+    "place": "guild",
+    "prompt": "Stone courtyard of a guild hall: torches crackling softly, cloth banners fluttering in a light wind, no voices, no music"
+  },
+  {
+    "id": "crystal",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "tower",
+    "prompt": "Soft magical crystal hum: a gentle shimmering glassy drone with slow sparkling overtones, calm and steady, quiet, no melody"
+  },
+  {
+    "id": "pond",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "pond",
+    "prompt": "Small garden pond: gentle water lapping against a wooden jetty, an occasional soft frog croak and tiny splash, calm, no music"
+  },
+  {
+    "id": "council",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "council",
+    "prompt": "Quiet council chamber heard from its terrace: slow turning of large parchment pages, a quill scratching, a soft low wind chime, a stone being set down on a wooden table now and then, no voices, no music"
+  },
+  {
+    "id": "assay",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "assay",
+    "prompt": "An assayer's desk: small brass weights placed gently on a balance scale, a wax seal stamp pressed down, paper shuffled and a scroll unrolled, unhurried, no voices, no music"
+  },
+  {
+    "id": "proving",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "proving",
+    "prompt": "Training yard heard from the fence: wooden practice swords knocking together in a steady rhythm, an arrow thudding into a straw target now and then, footsteps on sand, no voices, no music"
+  },
+  {
+    "id": "harbour",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "harbour",
+    "prompt": "Small quiet harbour: gentle waves lapping against a wooden pier, a moored boat creaking, ropes straining softly, a few distant gulls, no voices, no music"
+  },
+  {
+    "id": "mine",
+    "kind": "loop",
+    "seconds": 12,
+    "place": "mine",
+    "prompt": "Mine entrance heard from outside: distant pickaxes striking rock with an echo, an ore cart rolling slowly on rails, a few small stones falling, a faint crystal ring, no voices, no music"
+  },
+  {
+    "id": "arrive",
+    "kind": "effect",
+    "seconds": 2,
+    "prompt": "A short welcoming rising harp glissando, warm and bright, a traveller arriving in a village"
+  },
+  {
+    "id": "summon",
+    "kind": "effect",
+    "seconds": 1.5,
+    "prompt": "A quick soft magical shimmer and airy whoosh, a small helper spirit appearing, sparkling, gentle"
+  },
+  {
+    "id": "report",
+    "kind": "effect",
+    "seconds": 1.2,
+    "prompt": "Two soft rising notes on a small glass chime, gentle confirmation, short"
+  },
+  {
+    "id": "finish",
+    "kind": "effect",
+    "seconds": 2.5,
+    "prompt": "A short cheerful quest-complete flourish played on lute and wooden flute, four quick rising notes ending on a bright chord, warm, acoustic"
+  },
+  {
+    "id": "error",
+    "kind": "effect",
+    "seconds": 1,
+    "prompt": "A dull low wooden thud with a short sour plucked string note, a small mistake, soft not harsh"
+  },
+  {
+    "id": "bell",
+    "kind": "effect",
+    "seconds": 2.5,
+    "prompt": "A small clear brass hand bell rung twice, bright and attention-getting but pleasant, medieval village, with natural ring-out"
+  },
+  {
+    "id": "send",
+    "kind": "effect",
+    "seconds": 1.2,
+    "prompt": "A soft airy magical whoosh with a light sparkle, a small wisp of light flying off to carry a message, gentle and quick"
+  },
+  {
+    "id": "warp",
+    "kind": "effect",
+    "seconds": 1.6,
+    "prompt": "A magical portal opening: a quick whoosh of cold blue flame igniting with a deep airy hum that rises in pitch and then is sucked suddenly away into silence, a shimmer of glassy sparkles, fantasy teleport departure, no voices, no music"
+  },
+  {
+    "id": "emerge",
+    "kind": "effect",
+    "seconds": 1.4,
+    "prompt": "A magical teleport arrival: a soft bright pop and a burst of cold blue flame, then a falling airy shimmer of glassy sparkles settling to quiet, gentle not harsh, no voices, no music"
+  },
+  {
+    "id": "letter",
+    "kind": "effect",
+    "seconds": 1,
+    "prompt": "A crisp parchment letter being unfolded followed by one soft warm chime note, a message being read, short and gentle"
+  },
+  {
+    "id": "select",
+    "kind": "effect",
+    "seconds": 0.5,
+    "prompt": "A single soft wooden click, like a small game piece placed on a board, dry and short"
+  },
+  {
+    "id": "theme-calm",
+    "kind": "music",
+    "seconds": 90,
+    "prompt": "Gentle instrumental theme for a peaceful fantasy village in the morning: a simple memorable wooden flute melody over plucked lute and small harp, soft hand drum entering later, warm strings underneath, unhurried tempo, pastoral and hopeful, acoustic only, no vocals, ends softly"
+  },
+  {
+    "id": "theme-lively",
+    "kind": "music",
+    "seconds": 75,
+    "prompt": "Light-hearted instrumental market-day tune for a busy fantasy village: bouncing lute and fiddle with a playful tin whistle melody, hand drum and tambourine, medium tempo, cheerful and industrious but not loud, acoustic only, no vocals, ends cleanly"
+  }
+]

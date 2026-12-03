@@ -1,0 +1,205 @@
+# Installing Agentville
+
+## Requirements
+
+- **macOS.** Agentville has only been run on macOS. The hub and page are plain
+  Node.js and a browser, so Linux may work, but notifications use macOS and
+  nothing else has been tested. Windows is untested.
+- **Node.js 22 or later.**
+- **Claude Code**, installed, signed in, and with `claude` on your `PATH`.
+  Agentville was built and tested against Claude Code 2.1. It reads the
+  session files Claude Code writes, whose format is not documented and can
+  change between versions. If villagers appear but their details, replies or
+  conversations are missing after an update, that is the likely cause: please
+  open an issue naming your Claude Code version.
+- `curl`, which the hooks use (already present on macOS).
+- Google Chrome, only if you use `npm run shot`.
+
+## 1. Get the code
+
+```sh
+git clone https://github.com/Ayodehi/agentville.git
+cd agentville
+npm install
+```
+
+Keep the folder where you put it: the hooks refer to it by its full path. If
+you move it, run the hook installer again.
+
+## 2. Install the hooks
+
+The hooks are how Claude Code tells the village what is happening.
+
+```sh
+npm run hooks -- install --scope user
+```
+
+This edits Claude Code's `settings.json` in your config directory (normally
+`~/.claude`). It:
+
+- adds one entry per hook event, each running `hooks/forward.sh` from this
+  folder;
+- adds a wake-up hook, so a message you type in the village reaches a resting
+  session;
+- registers the village's tools with Claude Code and allows them;
+- leaves everything else in the file alone, and the first time saves a copy
+  of the file as it was beside it (`settings.json.agentville-backup`).
+
+To try it on one project only, use `--scope project` from inside this
+repository, which writes `.claude/settings.local.json` here instead.
+
+Check what is installed at any time:
+
+```sh
+npm run hooks -- status
+```
+
+Sessions pick the hooks up when they next start.
+
+## 3. Start the hub
+
+```sh
+npm start
+```
+
+Open <http://127.0.0.1:4747>. Leave the hub running for as long as you want the
+village; stop it with Ctrl-C. Your Claude Code sessions are not affected by it
+starting or stopping.
+
+- The town crier, a plain list of residents and events, is at `/feed.html`. Click a resident there to read its conversation.
+- A village of made-up residents is at `/?demo=12&busy`.
+
+## 4. Optional: more than one environment
+
+If you use several Claude Code config directories (for example with
+`CLAUDE_CONFIG_DIR`), list them in `agentville.local.json` at the top of the
+repository. Copy the example and edit it:
+
+```sh
+cp agentville.example.json agentville.local.json
+```
+
+```json
+{
+  "environments": [
+    { "id": "work", "name": "Work", "configDir": "~/.claude-work" },
+    { "id": "home", "name": "Home", "configDir": "~/.claude", "log": false }
+  ]
+}
+```
+
+- `id`: lowercase letters, digits and hyphens.
+- `name`: what the header shows.
+- `configDir`: that environment's Claude Code config directory.
+- `log`: `false` keeps that environment out of the village record (a journal
+  of events the Mayor reads).
+
+Install the hooks into each one by its id:
+
+```sh
+npm run hooks -- install --env work
+npm run hooks -- install --env home
+```
+
+`agentville.local.json` is git-ignored, because it describes your machine.
+Without the file there is one environment: `CLAUDE_CONFIG_DIR` if set, otherwise
+`~/.claude`. Sessions from a config directory that is not listed are ignored.
+
+## 5. Optional: the permanent residents
+
+Open **Settings** in the village's header.
+
+- **Mayor** tab: switch him on, choose his models, and decide whether he may
+  read your outside sources. If he may, the panel lists every connector tool it
+  found and what the read-only rule decided about each; you can block a tool,
+  allow one, or switch a whole connector off.
+- **Tasks** tab: the Mayor's scheduled tasks. Ask him for one in the village;
+  switch, retime, run or delete them here.
+- **Messenger** tab: switch him on and choose his connections. Other people and
+  channels are a separate switch from messages to yourself.
+- **Village** tab: the village record, and project names.
+
+Changes apply at once and are saved in the environment's own config directory,
+under `agentville/`.
+
+The residents run `claude` under your login, so they use your subscription or
+API allowance like any other session. The Mayor's and the Messenger's hourly
+ceilings are in `hub/residents.ts` and `hub/messenger.ts`.
+
+## 6. Optional: sound
+
+The repository has no sound files, so the village starts silent. To add sound,
+either generate the project's 26 sounds with your own ElevenLabs key:
+
+```sh
+echo 'your-api-key' > .elevenlabs     # git-ignored
+npm run sounds -- generate
+```
+
+or put your own MP3s, named `<id>.mp3`, in `web/public/village/sounds/` and
+run `npm run sounds -- manifest`. Then reload the page and switch sound on in
+the header.
+
+[ASSETS.md](ASSETS.md#sound) has the details: the list of sound ids, what each
+is for, and why the files are not shipped.
+
+## Settings you can pass in the environment
+
+| Variable | Does |
+|---|---|
+| `AGENTVILLE_PORT` | Port for the hub, the hook installer and the hooks (default `4747`). Set it when installing hooks, when starting the hub, and in the environment your Claude Code sessions run in. |
+| `AGENTVILLE_NOTIFY=0` | No macOS notifications. |
+| `AGENTVILLE_LOG_EVENTS=1` | Write raw hook events to `data/events.jsonl` for debugging. They contain your prompts and tool input. |
+
+## Where your data is kept
+
+Everything stays on your machine.
+
+| What | Where |
+|---|---|
+| Names you give villagers, optional debug log | `data/` in this folder (git-ignored) |
+| The village record, settings, project names, tool list | `<config dir>/agentville/` |
+| The Mayor's notes and conversation | `<config dir>/agentville/mayor/` |
+| The Mayor's briefing, tasks, and notes waiting for you | `<config dir>/agentville/mayor-kept/` (a folder he cannot read) |
+| The Messenger's confirmed identity and contacts | `<config dir>/agentville/messenger/` |
+
+## Removing it
+
+```sh
+npm run hooks -- uninstall --scope user     # or --env <id>, or --scope project
+```
+
+Then delete this folder and, if you want the village's records gone too, the
+`agentville` folder inside each Claude Code config directory.
+
+## Troubleshooting
+
+**Nobody appears.** Check `npm run hooks -- status`, then start a new Claude
+Code session: running sessions do not pick up new hooks. Check the header says
+"Hub connected".
+
+**A session appears in the wrong village, or not at all.** Its config
+directory is not listed in `agentville.local.json`, or the hooks were installed
+into a different one.
+
+**Port 4747 is taken.** Set `AGENTVILLE_PORT` before `npm start`, and in the
+environment your Claude Code sessions run in, so the hooks post to the same
+port.
+
+**A message typed in the village is not read.** A resting session is woken by
+the wake-up hook, which is installed with `--scope user` or `--env`. A session
+that is mid-task reads it at its next step.
+
+**A resident says it could not find Claude Code.** The hub starts the
+residents with the `claude` command, so it must be on the `PATH` of the
+terminal you ran `npm start` in. Check with `which claude`, then restart the
+hub.
+
+**The Mayor says a tool was refused.** His clerk only calls tools whose names
+look read-only. Settings, Mayor, Connectors shows the verdict for each tool and
+lets you allow one.
+
+**Sound is on but the village is silent.** There are no sound files until you
+add them: see step 6. `/sounds.html` shows which are present.
+
+**After moving the folder nothing works.** Run the hook installer again.

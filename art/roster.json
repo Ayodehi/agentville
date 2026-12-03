@@ -1,0 +1,30 @@
+[
+  { "id": "knight", "name": "Storm Knight", "pool": "hero", "description": "a stout knight in storm-grey plate armour with a deep blue cape, a kite shield on the back painted with a white tower, short brown beard, open-faced helm" },
+  { "id": "ranger", "name": "Fox Ranger", "pool": "hero", "description": "a fox-eared ranger with russet hair and a bushy fox tail, forest-green hooded cloak, leather jerkin, a longbow and quiver slung on the back" },
+  { "id": "pyromancer", "name": "Ember Mage", "pool": "hero", "description": "a pyromancer with flame-orange hair tied up high, crimson and gold robes with a scorched hem, a brass staff topped with a small caged flame" },
+  { "id": "runesmith", "name": "Rune-smith", "pool": "hero", "description": "a broad dwarf rune-smith with a long braided white beard, bronze goggles pushed up on the forehead, a heavy leather apron over teal clothes, a glowing blue rune hammer on the back" },
+  { "id": "duelist", "name": "Masked Duelist", "pool": "hero", "description": "a slim duelist in a white half-mask and a wide plum-purple feathered hat, black doublet with silver buttons, a rapier at the hip and a short purple half-cape" },
+  { "id": "druid", "name": "Antler Druid", "pool": "hero", "description": "a druid crowned with small deer antlers and leaves in long dark hair, a moss-green cloak of layered leaves, bare forearms with vine bracelets, a gnarled wooden staff with a sprouting tip" },
+  { "id": "astronomer", "name": "Star Reader", "pool": "hero", "description": "an astronomer in midnight-blue robes scattered with gold stars, a tall soft pointed cap bent at the tip, round silver spectacles, a brass telescope slung across the back" },
+  { "id": "bard", "name": "Road Bard", "pool": "hero", "description": "a cheerful bard with curly black hair, a mustard-yellow tunic with red diamond trim, a red feathered cap, striped trousers and a round-bodied lute on the back" },
+  { "id": "captain", "name": "Sea Captain", "pool": "hero", "description": "a weathered sea captain with long white hair and a trimmed white beard, a long navy coat with brass buttons and red cuffs, a tricorn hat, a coiled rope and spyglass at the belt" },
+  { "id": "paladin", "name": "Dawn Warden", "pool": "hero", "description": "a tall warden in polished white and gold armour with a sunrise emblem on the chest, short silver hair, no helmet, an orange sash and a round golden shield on the back" },
+
+  { "id": "pathfinder", "name": "Pathfinder", "pool": "scout", "description": "a wiry scout in a grey-brown hooded travelling cloak with the hood up, a bright orange scarf over the nose, a rolled bedroll and a coil of rope on the back, a walking stick" },
+  { "id": "tracker", "name": "Owl Tracker", "pool": "scout", "description": "a tracker wearing a carved wooden owl mask with big round eyes, a short cloak of brown and cream feathers, dark leggings, a small hand crossbow on the back" },
+  { "id": "courier", "name": "Lantern Courier", "pool": "scout", "description": "a young courier in a sky-blue cap and short jacket, a big leather satchel stuffed with scrolls across the body, a glowing yellow lantern hanging from a pole over the shoulder" },
+
+  { "id": "mapmaker", "name": "Map-maker", "pool": "scholar", "description": "a map-maker in a long tan coat with many pockets, a wide-brimmed olive hat, a large round scroll case strapped to the back, a compass on a chain and an ink-stained glove" },
+  { "id": "scribe", "name": "Ink Scribe", "pool": "scholar", "description": "a small scribe in plain burgundy robes with rolled-up sleeves, ink-stained fingers, a big white quill tucked behind one ear, a stack of books carried in a strap on the back" },
+  { "id": "sage", "name": "Old Sage", "pool": "scholar", "description": "an elderly bald sage with a very long grey moustache, layered pale-lilac robes, tiny round spectacles, a tall crooked walking staff hung with paper charms" },
+
+  { "id": "apprentice", "name": "Forge Apprentice", "pool": "journeyman", "description": "a soot-smudged young apprentice smith with short spiky brown hair, a scorched tan apron over a red shirt, thick oversized gloves and iron tongs tucked in the belt" },
+  { "id": "herbalist", "name": "Herb Gatherer", "pool": "journeyman", "description": "a herb gatherer in a wide straw hat with flowers on the brim, a sage-green dress with a white apron, a big wicker basket of herbs and mushrooms on the back" },
+  { "id": "tinker", "name": "Tinker", "pool": "journeyman", "description": "a tinker with wild teal hair and brass goggles over the eyes, a patched orange jumpsuit covered in pockets, a huge backpack hung with pots, gears and a wrench" },
+  { "id": "stablehand", "name": "Stable Hand", "pool": "journeyman", "description": "a freckled stable hand with a blond ponytail, a faded blue shirt with braces and brown trousers tucked into tall boots, a pitchfork carried over the shoulder" },
+  { "id": "squire", "name": "Young Squire", "pool": "journeyman", "description": "a small eager squire in an oversized dented helmet that slips over the eyes, a padded green tunic with a yellow stripe, a wooden practice sword and a round wooden shield" },
+
+  { "id": "golem", "name": "Moss Golem", "pool": "construct", "description": "a squat golem built of rounded grey stones bound with roots, covered in green moss and tiny white flowers, two glowing amber eyes, no mouth, thick arms and short legs" },
+  { "id": "clockwork", "name": "Clockwork Knight", "pool": "construct", "description": "a clockwork automaton shaped like a small knight with an owl-like helmet, polished brass and copper plates, a large winding key turning in its back, glowing teal eye lenses, visible gears at the joints" },
+  { "id": "sprite", "name": "Lantern Sprite", "pool": "construct", "description": "a little spirit made of pale blue light inside a walking iron lantern with two thin legs and two thin arms, a tiny flame-shaped face, trailing a few blue sparks" }
+]

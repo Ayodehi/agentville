@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agentville sounds</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; padding: 1.5rem 2rem 4rem; background: #14121f; color: #f2e9d0; font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+      h1 { font-size: 1.1rem; letter-spacing: 0.2em; text-transform: uppercase; color: #c9a45c; }
+      h2 { margin: 1.8rem 0 0.5rem; font-size: 0.8rem; letter-spacing: 0.18em; text-transform: uppercase; color: #c9a45c; }
+      a { color: #c9a45c; }
+      p { color: #9d94b8; max-width: 46rem; }
+      .sound { display: grid; grid-template-columns: 9rem 22rem 1fr; gap: 1rem; align-items: center; padding: 0.35rem 0; border-top: 1px solid rgba(201, 164, 92, 0.2); }
+      .sound span { color: #9d94b8; }
+      audio { width: 100%; height: 2rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Agentville sounds</h1>
+    <p>Every sound in the village. Loops repeat here so you can listen for the join; in the village they are cross-faded. To redo one: <code>npm run sounds -- generate &lt;id&gt; --force</code>, after editing its prompt in <code>art/sounds.json</code>. <a href="/">Back to the village</a></p>
+    <div id="list">Loading...</div>
+    <script type="module">
+      const list = document.getElementById("list");
+      const titles = { music: "Music", loop: "Ambience and places", effect: "Events" };
+      const about = {
+        ambience: "Heard everywhere", crystal: "Scrying tower and wellspring", arrive: "A session enters through the arch",
+        summon: "A helper is summoned", report: "A helper reports back and leaves", finish: "A session finishes its turn",
+        error: "A tool fails", bell: "An agent is waiting on you", select: "You select a resident", send: "A message sets off", letter: "A message is read",
+      };
+      try {
+        const { sounds } = await (await fetch("/village/sounds/manifest.json")).json();
+        list.textContent = "";
+        for (const kind of ["music", "loop", "effect"]) {
+          const heading = document.createElement("h2");
+          heading.textContent = titles[kind];
+          list.append(heading);
+          for (const sound of sounds.filter((candidate) => candidate.kind === kind)) {
+            const row = document.createElement("div");
+            row.className = "sound";
+            const name = document.createElement("strong");
+            name.textContent = sound.id;
+            const player = document.createElement("audio");
+            player.controls = true;
+            player.preload = "none";
+            player.loop = kind === "loop";
+            player.src = `/village/sounds/${sound.id}.mp3`;
+            const note = document.createElement("span");
+            note.textContent = `${about[sound.id] ?? (sound.place ? `Near the ${sound.place}` : "")} · ${sound.seconds}s`;
+            row.append(name, player, note);
+            list.append(row);
+          }
+        }
+      } catch {
+        list.textContent = "No sounds yet. Run: npm run sounds -- generate";
+      }
+    </script>
+  </body>
+</html>

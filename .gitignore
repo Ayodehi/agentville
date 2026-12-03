@@ -1,0 +1,40 @@
+# Secrets - never commit
+.elevenlabs
+.env
+.env.*
+*.pem
+*.key
+*.p12
+credentials*.json
+
+# Dependencies and build output
+node_modules/
+dist/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Logs and test output
+*.log
+coverage/
+
+# Local runtime data and per-machine Claude settings
+data/
+.claude/settings.local.json
+# Third-party skills installed for the art pipeline; they are not this project's to redistribute
+.claude/skills/
+skills-lock.json
+agentville.local.json
+*.agentville-backup
+
+# Image drafts and full-size renders (the map in use lives in web/public/village)
+art/drafts/
+
+# Throwaway art tests
+art/characters/test/
+
+# Generated sounds: each user makes or supplies their own (see ASSETS.md)
+web/public/village/sounds/
