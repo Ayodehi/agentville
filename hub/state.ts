@@ -4,6 +4,7 @@
 
 import { basename } from "node:path";
 import { actionActivity, helperFocus, promptStartsReview } from "../shared/activity.ts";
+import { BACKGROUND_LIMIT, launched, liveBackground, readNotification, stoppedTask, type BackgroundTask } from "../shared/background.ts";
 import { clip, describeTool, isSpawnTool } from "../shared/describe.ts";
 import { cleanName, labelOf, pickName } from "../shared/names.ts";
 import type {
@@ -24,6 +25,8 @@ export const SUBAGENT_STALE_MS = 30 * 60_000;
 export const REORDER_WINDOW_MS = 2_000;
 /** A registry "idle" overrides a hook-derived "working" once the session has been quiet this long. */
 export const REGISTRY_IDLE_AFTER_MS = 10_000;
+/** A prompt this close before a wake-up's time is taken to be that wake-up. */
+const WAKEUP_SLACK_MS = 5_000;
 const FINISHED_TOOLS_LIMIT = 500;
 
 /** A Claude Code hook payload. Only the fields the hub reads are listed. */
@@ -131,6 +134,8 @@ function pushFeed(
 function upsert(out: StateMessage[], agent: Agent): void {
   out.push({ type: "agent-upsert", agent: { ...agent } });
 }
+
+const upsertAll = (out: StateMessage[], agents: Agent[]): void => agents.forEach((agent) => upsert(out, agent));
 
 function projectOf(state: HubState, environment: string, cwd: string): { name: string; source: "folder" | "mayor" | "user" } {
   return state.projectName?.(environment, cwd) ?? { name: cwd ? basename(cwd) : "", source: "folder" };
@@ -250,6 +255,26 @@ function setStatus(state: HubState, agent: Agent, status: AgentStatus, now: numb
 function clearTools(state: HubState, agent: Agent): void {
   state.activeTools.delete(agent.id);
   agent.currentAction = null;
+}
+
+/** Note work an agent has left running. A second wake-up replaces the first. */
+function addBackground(agent: Agent, task: BackgroundTask): void {
+  const rest = (agent.background ?? []).filter((other) => other.id !== task.id);
+  agent.background = [...rest, task].slice(-BACKGROUND_LIMIT);
+}
+
+/** Forget some of a session's background work. Returns the agents that changed, other than `except`. */
+function dropBackground(state: HubState, sessionId: string, gone: (task: BackgroundTask) => boolean, except?: Agent): Agent[] {
+  const changed: Agent[] = [];
+  for (const agent of state.agents.values()) {
+    if (agent.sessionId !== sessionId || !agent.background) continue;
+    const kept = agent.background.filter((task) => !gone(task));
+    if (kept.length === agent.background.length) continue;
+    if (kept.length > 0) agent.background = kept;
+    else delete agent.background;
+    if (agent !== except) changed.push(agent);
+  }
+  return changed;
 }
 
 function refreshAction(state: HubState, agent: Agent): void {
@@ -423,6 +448,8 @@ export function applyEvent(
         clearTools(state, main);
       }
       if (event.source === "startup" || event.source === "resume") {
+        // A new process: whatever the last one left running went with it.
+        upsertAll(out, dropBackground(state, event.session_id, () => true, actor));
         pushFeed(state, out, main, "session", `Session ${event.source === "resume" ? "resumed" : "started"}`, now);
       }
       break;
@@ -434,6 +461,11 @@ export function applyEvent(
       // A review command makes the whole turn a review.
       if (event.prompt && promptStartsReview(event.prompt)) state.reviewing.add(actor.id);
       else state.reviewing.delete(actor.id);
+      // Background work reports by prompting the session: that is how the hub hears it has ended.
+      const notice = event.prompt ? readNotification(event.prompt) : null;
+      if (notice?.ended) upsertAll(out, dropBackground(state, event.session_id, (task) => task.id === notice.taskId, actor));
+      // A wake-up that has come due is this prompt, or has been overtaken by it.
+      upsertAll(out, dropBackground(state, event.session_id, (task) => task.due !== undefined && task.due <= now + WAKEUP_SLACK_MS, actor));
       if (event.prompt) {
         pushFeed(state, out, actor, "prompt", promptText(event.prompt), now);
         // Slash commands and system-injected turns are not the task; keep the last real ask.
@@ -445,6 +477,8 @@ export function applyEvent(
       const tool = event.tool_name ?? "tool";
       const text = describeTool(tool, event.tool_input, actor.cwd);
       const activity = actionActivity(tool, event.tool_input);
+      const stopping = stoppedTask(tool, event.tool_input);
+      if (stopping) upsertAll(out, dropBackground(state, event.session_id, (task) => task.id === stopping, actor));
       if (activity === "review" && tool !== "Bash") state.reviewing.add(actor.id);
       // The permission request for this same call can overtake it; do not hide that.
       const waitingSince = state.waitingSince.get(actor.id);
@@ -469,6 +503,8 @@ export function applyEvent(
       if (finishTool(state, actor, event.tool_use_id) || actor.status === "waiting") {
         setStatus(state, actor, "working", now);
       }
+      const left = launched(event.tool_name ?? "", event.tool_input, event.tool_response, now);
+      if (left) addBackground(actor, left);
       // A foreground spawn call returns when its agent is done. This covers
       // agents whose own stop event never arrives.
       if (event.tool_use_id && isSpawnTool(event.tool_name ?? "") && spawnCompleted(event.tool_response)) {
@@ -509,7 +545,7 @@ export function applyEvent(
       state.reviewing.delete(actor.id);
       setStatus(state, actor, "idle", now);
       clearTools(state, actor);
-      pushFeed(state, out, actor, "finish", "Finished its turn", now);
+      pushFeed(state, out, actor, "finish", liveBackground(actor.background, now).length > 0 ? "Ended its turn to wait on background work" : "Finished its turn", now);
       break;
     }
   }
@@ -620,6 +656,13 @@ export function sweep(state: HubState, now: number): StateMessage[] {
     // A subagent whose finish was never reported must not stay forever.
     const abandoned = agent.kind === "subagent" && now - agent.lastEventAt >= SUBAGENT_STALE_MS;
     if (finished || abandoned) removeAgent(state, out, agent.id);
+    else if (agent.background && liveBackground(agent.background, now).length < agent.background.length) {
+      // A wake-up whose prompt never arrived.
+      const live = liveBackground(agent.background, now);
+      if (live.length > 0) agent.background = live;
+      else delete agent.background;
+      upsert(out, agent);
+    }
   }
   return out;
 }

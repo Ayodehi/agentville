@@ -3,6 +3,7 @@
 
 import type { Activity } from "../../../shared/activity.ts";
 import { isSpawnTool } from "../../../shared/describe.ts";
+import { liveBackground, type BackgroundKind } from "../../../shared/background.ts";
 import type { Agent } from "../../../shared/events.ts";
 import type { Point } from "./pathfind.ts";
 import { firstFree } from "./spots.ts";
@@ -52,6 +53,26 @@ export function workplace(agent: Pick<Agent, "status" | "focus" | "currentAction
   const action = agent.currentAction;
   if (!action) return null;
   return action.activity ? ACTIVITY_BUILDING[action.activity] : buildingFor(action.tool);
+}
+
+/** Where each kind of background work is waited on, when the work itself does not say. A wake-up is waited for on the spot. */
+const WATCH_BUILDING: Record<BackgroundKind, BuildingId | null> = {
+  command: "workshop",
+  monitor: "tower",
+  helper: "guild",
+  workflow: "guild",
+  wakeup: null,
+};
+
+/**
+ * Where a villager keeps watch over work it has left running: at the building
+ * for that kind of work (the harbour for a CI run, the proving grounds for
+ * tests), judged by the latest thing it started. Null to wait where it stands.
+ */
+export function watchPlace(agent: Pick<Agent, "background">, now: number): BuildingId | null {
+  const latest = liveBackground(agent.background, now).at(-1);
+  if (!latest) return null;
+  return latest.activity ? ACTIVITY_BUILDING[latest.activity] : WATCH_BUILDING[latest.kind];
 }
 
 /** Offsets from a door, nearest first. The guild's are spread over its summoning circle. */

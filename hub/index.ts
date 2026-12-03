@@ -34,6 +34,7 @@ import { findResident, handleMcp, isMayorName, villageCall } from "./villageTool
 import { handleMessengerMcp, handleResidentMcp, type ResidentToolHost } from "./residentTools.ts";
 import { clerkMayCall, gateAnswer, Ceiling, isReadTool, isResidentId, Mayor, mayorId, runClaude } from "./residents.ts";
 import { describeSchedule, nextRun } from "./tasks.ts";
+import { backgroundLine, isWatching, liveBackground } from "../shared/background.ts";
 import { EnvironmentSettings, settingsFile } from "./settings.ts";
 import { standingFile, standingIn } from "./standing.ts";
 import { DISCOVERY_PROMPT, discoveryArgs, discoveryGate, ToolLists, toolsFile } from "./discovery.ts";
@@ -277,6 +278,12 @@ const tinkers = new Map<string, Tinker>();
 const repoRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 
 const clock = (ts: number): string => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+/** The work a villager has left running, for a resident's view of it: ", in the background: a (monitor, 3 min); b (...)". */
+function backgroundWords(agent: Agent, now: number): string {
+  const live = liveBackground(agent.background, now);
+  return live.length > 0 ? `, in the background: ${live.map((task) => backgroundLine(task, now)).join("; ")}` : "";
+}
+
 const ago = (ms: number): string => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
 
 /** The tools every resident who looks at the village has. `visit` shows whom it is looking at. */
@@ -294,7 +301,8 @@ function lookingTools(environment: (typeof environments)[number], visit: (agentI
           const helpers = villagers().filter((other) => other.sessionId === agent.sessionId && other.kind === "subagent" && other.status !== "done");
           const helperWaiting = helpers.find((helper) => waiting.has(helper.id));
           return [
-            `- ${labelOf(agent)} (project ${agent.project || "unknown"}): ${agent.status}`,
+            `- ${labelOf(agent)} (project ${agent.project || "unknown"}): ${isWatching(agent, now) ? "idle, but NOT RESTING: its turn is over and it is waiting on background work that will start it again" : agent.status}`,
+            backgroundWords(agent, now),
             waiting.has(agent.id) ? `, WAITING ON THE USER for ${ago(waiting.get(agent.id)!)}${asked.has(agent.id) ? ` ("${asked.get(agent.id)}")` : ""}` : "",
             helperWaiting ? `, a helper is WAITING ON THE USER for ${ago(waiting.get(helperWaiting.id)!)}` : "",
             agent.currentAction ? `, now: ${agent.currentAction.text}` : "",
@@ -324,6 +332,8 @@ function lookingTools(environment: (typeof environments)[number], visit: (agentI
         `Working folder: ${agent.cwd}`,
         agent.task ? `Task: ${agent.task}` : details?.lastPrompt ? `Last prompt: ${details.lastPrompt}` : "",
         agent.currentAction ? `Doing now: ${agent.currentAction.text}` : "",
+        isWatching(agent, Date.now()) ? "Its turn is over, but it is not resting: it is waiting on background work, which will start it again when it reports." : "",
+        backgroundWords(agent, Date.now()).replace(/^, /, "").replace(/^./, (first) => first.toUpperCase()),
         details?.model ? `Model: ${details.model}; context ${details.contextTokens ?? "unknown"} tokens` : "",
         details?.lastMessage ? `Last said: ${details.lastMessage}` : "Nothing it has said is on record yet.",
       ]
@@ -817,7 +827,7 @@ async function manageStop(id: string, lastMessage: string, lastPrompt: string | 
   if (!agent || !mayor || agent.kind !== "main" || !inForce(agent.environment).mayor.manage || !state.hooked.has(id)) return;
   const entry = managing.of(id);
   if (entry && entry.state !== "managing") return; // offered and unanswered, or declined
-  const verdict = await mayor.judgeStop(lastMessage, lastPrompt, agent.task);
+  const verdict = await mayor.judgeStop(lastMessage, lastPrompt, agent.task, liveBackground(agent.background, Date.now()).map((task) => backgroundLine(task, Date.now())));
   // It may have been set going again, or have left, while it was being judged.
   const current = state.agents.get(id);
   if (!verdict || !current || current.status === "working") return;

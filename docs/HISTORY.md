@@ -190,6 +190,7 @@ Claude Code sessions --hooks--> Hub --WebSocket--> Village page (browser)
   - left out on purpose: a "newer release" check (the hub makes no outward calls)
 - [x] The Mayor as project manager - `hub/manager.ts`: `mayor.manage`; each main session's turn end is judged by the triage model (`judgeStop`); offer, accept on the paired page (`/agents/<id>/manage`), fixed `NUDGE` posted as the user's mail; first standing approval in the village
 - [x] The standing instruction - a session refuses hook-delivered mail as the user's word, so `npm run manage -- on` writes a marked paragraph to the environment's `CLAUDE.md` (`hub/standing.ts`, `scripts/manage.ts`); removed by `off` and by uninstalling the hooks; Settings shows whether it is there
+- [x] Waiting on background work - `shared/background.ts`: `Agent.background` kept from PostToolUse (`backgroundTaskId`, a monitor's `taskId`, `async_launched`, a wake-up's `scheduledFor`) and cleared by the task notice (a prompt with `<status>`), a stop call, or a new process; the page derives "watching" (idle with live background work): place by the work's kind, hourglass, violet gem; residents see it in `village_state`; the manager's judge has a "waiting" kind that never nudges
 - [ ] Tasks: active hours, drafting from what a run finds, delivery by the Messenger; more residents; acting outside the village
 
 ## Later
