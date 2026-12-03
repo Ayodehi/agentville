@@ -12,7 +12,14 @@ jobs:
   check:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object names. actions/checkout starts from a
+      # plain `git init`, which is SHA-1, and then cannot fetch the commit, so the
+      # code is fetched by hand: `git clone` takes the format from the remote.
+      - name: Check out
+        run: |
+          git clone --no-checkout --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 22
