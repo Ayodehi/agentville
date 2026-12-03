@@ -56,6 +56,10 @@ export interface Agent {
   task: string | null;
   /** Work it has left running behind it (a command, a monitor, a wake-up...). Absent when there is none. */
   background?: BackgroundTask[];
+  /** Which engine runs it: "claude" (Claude Code), "codex", "opencode"... Absent means Claude Code. */
+  engine?: string;
+  /** The model it runs on, when known. */
+  model?: string | null;
   startedAt: number;
   lastEventAt: number;
   endedAt: number | null;

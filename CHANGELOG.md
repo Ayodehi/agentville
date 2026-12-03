@@ -37,6 +37,18 @@ Notable changes to Agentville. The format follows
   environment's `CLAUDE.md` the paragraph that lets a managed session take the
   Mayor's "continue" as yours. Without it Claude Code treats his message as
   automated and the session waits for you. Settings shows whether it is there.
+- An engine seam (`hub/engines/`), so sessions from engines other than Claude
+  Code can be villagers. An adapter turns what its engine offers into a few
+  normalized events (session start and end, turn start and end, tool calls
+  with a kind that picks the building, waiting on the user, replies,
+  helpers), which are said in hook words and applied by the same state
+  machine. Claude Code's own path is unchanged. Each villager now carries its
+  `engine` and, when known, its `model`. An environment names its engine with
+  `"engine"` and `"home"` in `agentville.local.json`; such an environment is
+  watch-only, has no residents, and keeps the village's files in `data/`.
+  `POST /engines/<environment id>` takes normalized events (engine
+  `"events"`), or an adapter's own, from a local process.
+
 - The Tinkerer, a third permanent resident and the village's issue desk. Off
   until switched on in Settings, per environment.
   - Issues reach him from you (tell him in the village), from a villager (a

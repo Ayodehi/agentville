@@ -5,7 +5,10 @@ import { fileURLToPath } from "node:url";
 import { createServer as createViteServer } from "vite";
 import { WebSocketServer, type WebSocket } from "ws";
 import { HOOKS_PATH, HUB_PORT, WS_PATH, type Agent, type AgentDetails, type HistoryItem, type HubMessage, type Mail, type SnapshotMessage, type Turn } from "../shared/events.ts";
-import { environmentOf, loadEnvironments, shownFolder } from "./environments.ts";
+import { environmentOf, isClaude, loadEnvironments, shownFolder, stateDirOf } from "./environments.ts";
+import { applyEngineEvent, createLedger, engineDetails, sweepEngineSessions } from "./engines/ingest.ts";
+import { adapterFor } from "./engines/registry.ts";
+import type { EngineEvent } from "./engines/types.ts";
 import { logEvent } from "./eventLog.ts";
 import { dayOf, Journal, journalDir, type JournalKind } from "./journal.ts";
 import { ProjectNames, projectsFile } from "./projects.ts";
@@ -74,10 +77,10 @@ const askWaiters = new Map<string, { res: ServerResponse; timer: NodeJS.Timeout 
 const pageKey = loadKey();
 type Environment = (typeof environments)[number];
 /** What is in force for each environment: agentville.local.json with the Settings panel's changes laid over it. */
-const settings = new Map(environments.map((environment) => [environment.id, new EnvironmentSettings(settingsFile(environment.configDir), { log: environment.log, mayor: environment.mayor, messenger: environment.messenger, tinker: environment.tinker ?? parseTinker(undefined, environment.id) }, environment.id)]));
+const settings = new Map(environments.map((environment) => [environment.id, new EnvironmentSettings(settingsFile(stateDirOf(environment)), { log: environment.log, mayor: environment.mayor, messenger: environment.messenger, tinker: environment.tinker ?? parseTinker(undefined, environment.id) }, environment.id)]));
 const inForce = (environmentId: string) => settings.get(environmentId)!.current;
 /** The connector tools each environment has been found to have. */
-const toolLists = new Map(environments.map((environment) => [environment.id, new ToolLists(toolsFile(environment.configDir))]));
+const toolLists = new Map(environments.map((environment) => [environment.id, new ToolLists(toolsFile(stateDirOf(environment)))]));
 
 // Villagers' short names are kept on disk (data/ is not committed) so a hub restart does not rename everyone.
 const namesFile = fileURLToPath(new URL("../data/names.json", import.meta.url));
@@ -125,7 +128,8 @@ function saveNames(): void {
   }
 }
 const withEnvironments = (): Omit<SnapshotMessage, "type"> => ({
-  environments: environments.map(({ id, name, configDir }) => ({ id, name, folder: shownFolder(configDir) })),
+  // An engine environment shown in another's village has no button of its own.
+  environments: environments.filter((environment) => environment.village === undefined).map(({ id, name, configDir }) => ({ id, name, folder: shownFolder(configDir) })),
   ...snapshot(state),
   agents: [...snapshot(state).agents, ...[...mayors.values(), ...messengers.values(), ...tinkers.values()].map((resident) => ({ ...resident.agent }))],
   mail: mailroom.all(),
@@ -211,7 +215,7 @@ function tell(notice: Notice, about: { agentId?: string; environment?: string } 
 
 /** One journal per environment that allows logging, kept inside that environment's own folder. */
 // What each environment's projects are called: the user's name, the Mayor's short name, or the folder's.
-const projects = new Map(environments.map((environment) => [environment.id, new ProjectNames(projectsFile(environment.configDir))]));
+const projects = new Map(environments.map((environment) => [environment.id, new ProjectNames(projectsFile(stateDirOf(environment)))]));
 state.projectName = (environment, cwd) => projects.get(environment)?.nameFor(cwd) ?? { name: cwd ? basename(cwd) : "", source: "folder" };
 /** Folders the Mayor has been asked to name during this run, so each is asked about once. */
 const namingAsked = new Set<string>();
@@ -232,7 +236,7 @@ function considerNaming(agent: Agent): void {
     .catch((error) => console.error("project naming:", (error as Error).message));
 }
 
-const journals = new Map(environments.map((environment) => [environment.id, new Journal(journalDir(environment.configDir))]));
+const journals = new Map(environments.map((environment) => [environment.id, new Journal(journalDir(stateDirOf(environment)))]));
 const waits = new WaitWatch();
 /** What each agent last asked the user for ("Needs permission: ..."), for the notification. */
 const asked = new Map<string, string>();
@@ -312,7 +316,7 @@ setInterval(() => {
 /** Each run of the hub serves the residents' tools at a new address, known only to the sessions it starts. */
 const residentSecret = randomUUID();
 const mayors = new Map<string, Mayor>();
-const mayorDirs = environments.flatMap((environment) => [join(environment.configDir, "agentville", "mayor"), messengerDir(environment.configDir), tinkerDir(environment.configDir)]);
+const mayorDirs = environments.filter(isClaude).flatMap((environment) => [join(environment.configDir, "agentville", "mayor"), messengerDir(environment.configDir), tinkerDir(environment.configDir)]);
 const messengers = new Map<string, Messenger>();
 const tinkers = new Map<string, Tinker>();
 const repoRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
@@ -528,6 +532,8 @@ const residentUrl = (environment: Environment, path = ""): string => `http://127
  * its settings afresh whenever it acts, so other changes need nothing here.
  */
 function syncResidents(environment: Environment, announce: boolean): void {
+  // Another engine's environment is watch-only: it has no residents.
+  if (!isClaude(environment)) return;
   const wanted = inForce(environment.id);
   const mayor = mayors.get(environment.id);
   if (wanted.mayor.enabled && !mayor) {
@@ -692,6 +698,9 @@ function settingsView(environment: Environment): unknown {
 /** One change from the Settings panel. Returns what is wrong with it, or null once done. */
 function applySetting(environment: Environment, body: Record<string, unknown>): string | null {
   const store = settings.get(environment.id)!;
+  // Another engine's environment keeps a journal and project names, and nothing else.
+  const onlyLog = typeof body.patch === "object" && body.patch !== null && Object.keys(body.patch).every((key) => key === "log");
+  if (!isClaude(environment) && !(typeof body.project === "object" && body.project !== null) && !onlyLog) return "This environment is watch-only: it has no residents.";
   if (body.refreshTools === true) {
     refreshTools(environment);
     return null;
@@ -838,6 +847,9 @@ async function detailsFor(id: string): Promise<AgentDetails | null> {
       tasks: taskViews(mayor),
     };
   }
+  // A villager from another engine: what its adapter has reported.
+  const reported = engineDetails(engineLedger, id);
+  if (reported) return reported;
   const path = await transcriptOf(id);
   const found = path ? await readDetails(path) : null;
   // Whether the Mayor is managing this villager, or may be asked to.
@@ -921,7 +933,7 @@ async function transcriptOf(id: string): Promise<string | null> {
   if (!path && agent.cwd) {
     const project = agent.cwd.replace(/[^a-zA-Z0-9]/g, "-");
     path = environments
-      .filter((environment) => environment.id === agent.environment)
+      .filter((environment) => environment.id === agent.environment && isClaude(environment))
       .map((environment) => join(environment.configDir, "projects", project, `${agent.sessionId}.jsonl`))
       .find((candidate) => existsSync(candidate));
   }
@@ -937,6 +949,13 @@ async function conversationFor(id: string): Promise<Turn[] | null> {
     return [
       ...(resident.lastAsked ? [{ who: "user" as const, ts: null, text: resident.lastAsked }] : []),
       ...(resident.lastReply && resident.unanswered === 0 ? [{ who: "agent" as const, ts: resident.lastReply.at, text: resident.lastReply.text }] : []),
+    ];
+  }
+  const reported = engineDetails(engineLedger, id);
+  if (reported) {
+    return [
+      ...(reported.lastPrompt ? [{ who: "user" as const, ts: null, text: reported.lastPrompt }] : []),
+      ...(reported.lastMessage ? [{ who: "agent" as const, ts: reported.lastMessageAt, text: reported.lastMessage }] : []),
     ];
   }
   const path = await transcriptOf(id);
@@ -1038,6 +1057,9 @@ const senderName = (mail: Mail): string => (mail.from.kind === "user" ? "you" : 
 function post(senderId: string | null, recipientId: string | undefined, text: string, now: number): string | null {
   const sender = senderId ? (state.agents.get(senderId) ?? [...mayors.values()].find((mayor) => mayor.agent.id === senderId)?.agent ?? null) : null;
   if (senderId && !sender) return "No such sender.";
+  // The village only watches sessions from other engines; nothing can reach them through it.
+  const recipient = recipientId ? state.agents.get(recipientId) : undefined;
+  if (recipient && (recipient.engine ?? "claude") !== "claude") return "That villager runs on another engine. The village only watches it, so it cannot receive messages.";
   // Mail reaches an agent through its hooks; without them it would wait for ever.
   if (recipientId && state.agents.has(recipientId) && !state.hooked.has(recipientId)) {
     return "That session is not connected to the village yet (no hook events from it), so it cannot receive messages.";
@@ -1251,6 +1273,82 @@ function receiveHook(req: IncomingMessage, res: ServerResponse): void {
   req.on("error", () => res.destroy());
 }
 
+// --- Other engines (see engines/) ---------------------------------------------
+
+/** What each villager from another engine last reported: model, last words, token use. */
+const engineLedger = createLedger();
+/** Translators for engines that send their own events, one per environment. */
+const translators = new Map<string, (posted: unknown) => EngineEvent[]>();
+/** How long a session from each engine environment may say nothing before it is taken to have left. */
+const quietFor = (villageId: string): number => {
+  const own = environments.filter((environment) => !isClaude(environment) && (environment.village ?? environment.id) === villageId);
+  return own.length === 0 ? 0 : Math.max(...own.map((environment) => (environment.quietMinutes ?? 360) * 60_000));
+};
+
+function ingestEngineEvents(environment: Environment, events: EngineEvent[]): void {
+  const context = { engine: environment.engine!, environment: environment.village ?? environment.id };
+  for (const event of events) {
+    try {
+      broadcast(applyEngineEvent(state, engineLedger, context, event, Date.now()));
+    } catch (error) {
+      console.error(`${environment.id}: an event could not be applied:`, (error as Error).message);
+    }
+  }
+}
+
+for (const environment of environments) {
+  if (isClaude(environment)) continue;
+  const adapter = adapterFor(environment.engine!);
+  if (!adapter) {
+    console.error(`${environment.id}: no adapter for the engine "${environment.engine}"; its sessions will not be shown.`);
+    continue;
+  }
+  if (adapter.translator) translators.set(environment.id, adapter.translator(environment));
+  if (adapter.watch) adapter.watch(environment, (events) => ingestEngineEvents(environment, events));
+}
+
+/**
+ * An engine-side plugin reports what its sessions are doing:
+ * POST /engines/<environment id> with one event, or a list of them, as JSON.
+ * Like /hooks it takes no key (it is loopback-only and refuses browsers), and
+ * it is watch-only: it answers nothing back.
+ */
+function receiveEngineEvents(req: IncomingMessage, res: ServerResponse, environmentId: string): void {
+  const isJson = (req.headers["content-type"] ?? "").startsWith("application/json");
+  const environment = environments.find((candidate) => candidate.id === environmentId);
+  const translate = translators.get(environmentId);
+  if (!isJson || req.headers.origin !== undefined || !environment || !translate) {
+    req.resume();
+    return deny(res);
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  req.on("data", (chunk: Buffer) => {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+  });
+  req.on("error", () => res.destroy());
+  req.on("end", () => {
+    res.writeHead(204).end();
+    if (size > MAX_BODY_BYTES) return;
+    let posted: unknown;
+    try {
+      posted = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      return;
+    }
+    for (const item of Array.isArray(posted) ? posted : [posted]) {
+      let events: EngineEvent[] = [];
+      try {
+        events = translate(item);
+      } catch (error) {
+        console.error(`${environmentId}: an event could not be read:`, (error as Error).message);
+      }
+      ingestEngineEvents(environment, events);
+    }
+  });
+}
+
 // --- What villagers ask the user ---------------------------------------------
 
 /** Stop showing a request and let its hook go, with nothing decided: the terminal's prompt stands. */
@@ -1383,6 +1481,8 @@ function route(req: IncomingMessage, res: ServerResponse): void {
   const agentPath = path?.match(/^\/agents\/([^/]+)(\/.*)?$/);
   if (agentPath && decoded(agentPath[1]!) === null) return void res.writeHead(400, { "content-type": "text/plain" }).end("Bad request");
   if (path === HOOKS_PATH && req.method === "POST") return receiveHook(req, res);
+  const engineRoute = path?.match(/^\/engines\/([a-z0-9-]+)$/);
+  if (engineRoute && req.method === "POST") return receiveEngineEvents(req, res, engineRoute[1]!);
   if (path === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ ok: true, version: HUB_VERSION, startedAt, agents: state.agents.size }));
@@ -1654,7 +1754,7 @@ function route(req: IncomingMessage, res: ServerResponse): void {
   }
   const mcp = path?.match(/^\/mcp\/([a-z0-9-]+)$/);
   if (mcp) {
-    if (req.headers.origin !== undefined || !environments.some((environment) => environment.id === mcp[1])) return deny(res);
+    if (req.headers.origin !== undefined || !environments.some((environment) => environment.id === mcp[1] && isClaude(environment))) return deny(res);
     void handleMcp(req, res, mcp[1]!, () => state.agents.values(), mayors.has(mcp[1]!), tinkers.has(mcp[1]!)).catch((err) => {
       console.error("mcp request failed:", err);
       if (!res.headersSent) res.writeHead(500).end();
@@ -1772,7 +1872,7 @@ function pollRegistry(): void {
     if (now - endedAt > ENDED_MEMORY_MS) endedSessions.delete(sessionId);
   }
   // A resident's own headless sessions are not villagers.
-  const live = readLiveSessions(environments).filter((session) => !endedSessions.has(session.sessionId) && !mayorDirs.some((dir) => session.cwd === dir || /\/agentville\/(mayor|messenger|tinker)$/.test(session.cwd)));
+  const live = readLiveSessions(environments.filter(isClaude)).filter((session) => !endedSessions.has(session.sessionId) && !mayorDirs.some((dir) => session.cwd === dir || /\/agentville\/(mayor|messenger|tinker)$/.test(session.cwd)));
   const liveIds = new Set(live.map((session) => session.sessionId));
   // A session that was in the registry and has now left it has exited.
   for (const sessionId of registered) {
@@ -1782,6 +1882,7 @@ function pollRegistry(): void {
   interactive = new Set(live.filter((session) => session.interactive).map((session) => session.sessionId));
   broadcast(reconcileSessions(state, live, now, UNREGISTERED_STALE_MS));
   broadcast(sweep(state, now));
+  broadcast(sweepEngineSessions(state, engineLedger, now, quietFor));
   saveNames();
   saveVillage();
   // The registry can be what notices a session has gone idle.

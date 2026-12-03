@@ -49,6 +49,8 @@ export interface HookEvent {
   message?: string;
   notification_type?: string;
   permission_mode?: string;
+  /** The model the session runs on. Claude Code sends it with SessionStart. */
+  model?: string;
 }
 
 /** Contents of a subagent's `.meta.json`, read by the hub when available. */
@@ -85,6 +87,8 @@ export interface HubState {
   spawnedBy: Map<string, string>;
   /** When each agent last entered "waiting". */
   waitingSince: Map<string, number>;
+  /** Session id -> the engine running it and its model, for sessions not run by Claude Code (see engines/). */
+  sessionEngine: Map<string, { engine: string; model: string | null }>;
   nextFeedId: number;
 }
 
@@ -101,6 +105,7 @@ export function createState(): HubState {
     reviewing: new Set(),
     spawnedBy: new Map(),
     waitingSince: new Map(),
+    sessionEngine: new Map(),
     nextFeedId: 1,
   };
 }
@@ -187,6 +192,8 @@ function ensureMain(state: HubState, sessionId: string, cwd: string | undefined,
       nickname,
       statusLine: null,
       task: null,
+      engine: state.sessionEngine.get(sessionId)?.engine ?? "claude",
+      model: state.sessionEngine.get(sessionId)?.model ?? null,
       startedAt: now,
       lastEventAt: now,
       endedAt: null,
@@ -232,6 +239,8 @@ function ensureSubagent(
     nickname: null,
     statusLine: null,
     task: meta?.description ?? null,
+    engine: main.engine,
+    model: main.model,
     startedAt: now,
     lastEventAt: now,
     endedAt: null,
@@ -394,6 +403,7 @@ export function applyEvent(
   const mainWasNew = main.startedAt === now && main.lastEventAt === now;
   // A session title replaces the default folder name, but not a name from the registry.
   if (event.session_title && main.name === main.project) main.name = event.session_title;
+  if (typeof event.model === "string" && event.model) main.model = event.model;
 
   // Subagent lifecycle events describe the subagent, not the agent they fire in.
   if (name === "SubagentStart" && event.agent_id) {
@@ -635,10 +645,20 @@ export function reconcileSessions(
   }
 
   for (const agent of [...state.agents.values()]) {
-    if (agent.kind !== "main" || liveIds.has(agent.id)) continue;
+    // Sessions from other engines are not in Claude Code's registry; their adapters say when they end.
+    if (agent.kind !== "main" || liveIds.has(agent.id) || (agent.engine ?? "claude") !== "claude") continue;
     if (now - agent.lastEventAt >= staleAfterMs) removeSessionAgents(state, out, agent.sessionId);
   }
   return out;
+}
+
+/** A villager that was waiting on the user carries on: the request was answered or went away. */
+export function resume(state: HubState, agentId: string, now: number): StateMessage[] {
+  const agent = state.agents.get(agentId);
+  if (!agent || agent.status !== "waiting") return [];
+  setStatus(state, agent, "working", now);
+  agent.lastEventAt = now;
+  return [{ type: "agent-upsert", agent: { ...agent } }];
 }
 
 /** Remove a session and its subagents, e.g. when its process has exited. */
