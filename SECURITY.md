@@ -122,6 +122,11 @@ login only.
 - **Allowing from the village is as real as allowing in the terminal.** The
   command shown is cut off after 4,000 characters, and says so; read the rest
   in the terminal before allowing something that long.
+- **The hub sees what connectors answer the Mayor.** To tell a failed lookup
+  from an empty one, each answer passes through the hub, which keeps only how
+  the call ended and, for a failure or a short answer that reads like one, up
+  to 200 characters of it. That text is the connector's and is given to the
+  Mayor as information, like the rest of a lookup.
 - **A model reads your data.** The Mayor's clerk, his tasks and the Messenger
   send what they read to the model provider, as any Claude Code session does.
 - **Prompt injection is reduced, not removed.** A message written to mislead

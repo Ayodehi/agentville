@@ -36,7 +36,7 @@ const KINDS = ["session", "prompt", "tool", "error", "spawn", "finish", "attenti
 const reply = (text: string): { content: Array<{ type: "text"; text: string }> } => ({ content: [{ type: "text", text }] });
 
 function build(host: ResidentToolHost): McpServer {
-  const server = new McpServer({ name: TOOL_SERVER, version: "0.1.0" });
+  const server = new McpServer({ name: TOOL_SERVER, version: "1.1.0" });
   server.registerTool("village_state", { description: "Who is in the village right now: each villager's name, project, status, what it is doing, its task, and how long anyone has been waiting on the user." }, async () =>
     reply(host.villageState()),
   );
@@ -146,7 +146,7 @@ export interface MessengerToolHost {
 }
 
 function buildMessenger(host: MessengerToolHost): McpServer {
-  const server = new McpServer({ name: "messenger", version: "0.1.0" });
+  const server = new McpServer({ name: "messenger", version: "1.1.0" });
   server.registerTool(
     "slack_self_propose",
     {

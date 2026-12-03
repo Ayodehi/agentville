@@ -18,8 +18,6 @@ piece lives in the code.
   waits for the user, and be delivered by the Messenger.
 - **Limits in Settings.** The residents' hourly ceilings are constants in the
   code.
-- **Clearer lookups.** When a lookup comes back empty, the Mayor says which
-  tools were called.
 
 ## Later
 
