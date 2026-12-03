@@ -82,7 +82,8 @@ test("the view link admits a screen once, with a cookie its scripts cannot read"
   assert.equal(admitted.kind, "admit");
   const cookie = (admitted as { cookie: string }).cookie;
   assert.match(cookie, /HttpOnly/);
-  assert.match(cookie, /SameSite=Strict/);
+  // Lax: Safari drops Strict cookies on restored tabs and on links tapped in other apps.
+  assert.match(cookie, /SameSite=Lax/);
   assert.equal(viewKeyOf(cookie.split(";")[0]), KEY);
   assert.equal(decide(request("GET", "/view?key=nope", { cookie: undefined })), "deny");
   assert.equal(decide(request("GET", `/view?key=${PAGE_KEY}`, { cookie: undefined })), "deny");

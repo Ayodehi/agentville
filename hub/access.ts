@@ -81,7 +81,11 @@ export function viewKeyOf(cookieHeader: string | undefined): string | null {
 }
 
 /** The cookie that lets a screen keep watching. Not readable by the page's scripts, and never sent by another site's page. */
-export const viewCookie = (key: string): string => `${VIEW_COOKIE}=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${VIEW_COOKIE_SECONDS}`;
+// Lax, not Strict: Safari leaves Strict cookies off when a tab it unloaded is restored
+// and on the hop from a link tapped in another app (WebKit bugs 200345, 232666), so a
+// phone would be locked out. Lax is still never sent on another site's requests from
+// inside its page, and nothing a view key reaches can change anything.
+export const viewCookie = (key: string): string => `${VIEW_COOKIE}=${key}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${VIEW_COOKIE_SECONDS}`;
 
 /** The links that open the village on another screen, one per address of this machine. */
 export const viewLinks = (addresses: string[], port: number, key: string): string[] => addresses.map((address) => `http://${address.includes(":") ? `[${address}]` : address}:${port}/view?key=${key}`);
