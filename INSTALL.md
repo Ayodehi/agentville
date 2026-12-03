@@ -115,6 +115,30 @@ npm run hooks -- install --env home
 Without the file there is one environment: `CLAUDE_CONFIG_DIR` if set, otherwise
 `~/.claude`. Sessions from a config directory that is not listed are ignored.
 
+### Codex sessions
+
+An environment can hold Codex sessions instead. The hub reads the rollout
+files Codex writes under `<home>/sessions/`; nothing in Codex is changed and
+nothing needs installing:
+
+```json
+{ "id": "codex", "name": "Codex", "engine": "codex", "home": "~/.codex" }
+```
+
+- `home`: the Codex home (`CODEX_HOME`, `~/.codex` by default).
+- `options.single`: `true` shows every thread as one villager, named after
+  the environment. Useful when a front end starts a new thread per message.
+- `options.activeMinutes`: files untouched for longer are not opened (120).
+- `options.days`: how many of the newest day folders to look in (2).
+- `options.pollMs`: how often to look for new lines, in milliseconds (2000).
+- `village`: the id of another environment to show these villagers in.
+- `quietMinutes`: how long a session may say nothing before it leaves (360,
+  `0` for never).
+
+Such an environment is watch-only: no answering, messages or residents. Its
+villagers do not wait on you unless Codex writes an approval request to the
+rollout.
+
 ## 5. Optional: the permanent residents
 
 Open **Settings** in the village's header.
