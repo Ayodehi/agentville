@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
-import type { Agent, AgentDetails, FeedItem, HistoryItem, HubMessage, Mail } from "../../shared/events.ts";
+import type { Agent, AgentDetails, AskView, FeedItem, HistoryItem, HubMessage, Mail } from "../../shared/events.ts";
 import { connectHub } from "./hub.ts";
+import { hubFetch, isPaired, UNPAIRED } from "./key.ts";
 import { demoAgents, demoDetails, startBusyDemo } from "./village/demo.ts";
 import { Panels } from "./village/panels.ts";
 import { SettingsPanel } from "./village/settings.ts";
@@ -80,14 +81,14 @@ const panels = new Panels(
   },
   (agentId, name) => {
     if (demo) return;
-    void fetch(`/agents/${encodeURIComponent(agentId)}/name`, {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/name`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name }),
     }).catch(() => {});
   },
   (agentId, accept, shown) => {
-    void fetch(`/agents/${encodeURIComponent(agentId)}/notes`, {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/notes`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       // What was on screen goes back with the answer, so only that can be kept.
@@ -95,47 +96,63 @@ const panels = new Panels(
     }).catch(() => {});
   },
   (agentId, name) => {
-    void fetch(`/agents/${encodeURIComponent(agentId)}/project`, {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/project`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name }),
     }).catch(() => {});
   },
   (agentId, relayId, send, text) => {
-    void fetch(`/agents/${encodeURIComponent(agentId)}/relays/${relayId}`, {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/relays/${relayId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ send, text }),
     }).catch(() => {});
   },
   (agentId, service, accept, id) => {
-    void fetch(`/agents/${encodeURIComponent(agentId)}/connections/${service}`, {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/connections/${service}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ accept, id }),
     }).catch(() => {});
   },
   (agentId, draftId, send, text) => {
-    void fetch(`/agents/${encodeURIComponent(agentId)}/outbox/${draftId}`, {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/outbox/${draftId}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ send, text }),
     }).catch(() => {});
   },
   (environmentId, taskId, keep) => {
-    void fetch(`/environments/${encodeURIComponent(environmentId)}/settings`, {
+    void hubFetch(`/environments/${encodeURIComponent(environmentId)}/settings`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ task: { id: taskId, keep } }),
     }).catch(() => {});
   },
+  async (askId, reply) => {
+    try {
+      const response = await hubFetch(`/asks/${askId}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(reply) });
+      if (response.ok) return null;
+      if (response.status === 403) return UNPAIRED;
+      return ((await response.json()) as { problem?: string }).problem ?? "That could not be answered from here.";
+    } catch {
+      return "The hub is not answering.";
+    }
+  },
 );
+
+/** What villagers are asking right now, in every environment. */
+const asks: AskView[] = [];
+const unpairedEl = document.getElementById("unpaired")!;
+unpairedEl.title = UNPAIRED;
+if (!demo) void isPaired().then((paired) => (unpairedEl.hidden = paired !== false));
 
 /** Send what the user typed to an agent. Resolves to a problem to show, or null. */
 async function sendMessage(agentId: string, text: string): Promise<string | null> {
   if (demo) return "This is the demo village: nobody is really here.";
   try {
-    const response = await fetch(`/agents/${encodeURIComponent(agentId)}/messages`, {
+    const response = await hubFetch(`/agents/${encodeURIComponent(agentId)}/messages`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ text }),
@@ -171,7 +188,7 @@ function render(): void {
   const agent = selected ? agents.get(selected) ?? null : null;
   const actions = agent ? feed.filter((item) => item.agentId === agent.id).slice(-RECENT_SHOWN).reverse() : [];
   const post = agent ? mail.filter((item) => item.to === agent.id || (item.from.kind === "agent" && item.from.id === agent.id)).slice(-MAIL_SHOWN).reverse() : [];
-  panels.renderSelected(agent, agent ? residents()?.characterOf(agent.id) ?? null : null, details, actions, Date.now(), post, history);
+  panels.renderSelected(agent, agent ? residents()?.characterOf(agent.id) ?? null : null, details, actions, Date.now(), post, history, asks);
   residents()?.setMailWaiting(new Set(mail.filter((item) => item.deliveredAt === null).map((item) => item.to)));
 
   const sessions = all.filter((a) => a.kind === "main").length;
@@ -216,7 +233,7 @@ function showEnvironment(id: string, remember: boolean): void {
   settingsPanel.follow();
   residents()?.select(null);
   scene()?.follow(null);
-  residents()?.apply({ type: "snapshot", environments, agents: [...agents.values()], feed: [], mail: [] });
+  residents()?.apply({ type: "snapshot", environments, agents: [...agents.values()], feed: [], mail: [], asks: [] });
   render();
 }
 
@@ -228,7 +245,7 @@ async function loadDetails(): Promise<void> {
     found = demoDetails(agents.get(id));
   } else {
     try {
-      const response = await fetch(`/agents/${encodeURIComponent(id)}/details`);
+      const response = await hubFetch(`/agents/${encodeURIComponent(id)}/details`);
       found = response.ok ? ((await response.json()) as AgentDetails) : null;
     } catch {
       found = null;
@@ -237,7 +254,7 @@ async function loadDetails(): Promise<void> {
   let day: HistoryItem[] = [];
   if (!demo) {
     try {
-      const response = await fetch(`/agents/${encodeURIComponent(id)}/history`);
+      const response = await hubFetch(`/agents/${encodeURIComponent(id)}/history`);
       if (response.ok) day = (await response.json()) as HistoryItem[];
     } catch {
       day = [];
@@ -345,6 +362,7 @@ function receive(message: HubMessage): void {
       for (const agent of message.agents) everyone.set(agent.id, agent);
       feed.splice(0, feed.length, ...message.feed);
       mail.splice(0, mail.length, ...message.mail);
+      asks.splice(0, asks.length, ...message.asks);
       // Keep the remembered environment if it is still configured; otherwise show the first.
       const known = environments.some((candidate) => candidate.id === environment);
       showEnvironment(known ? environment! : (environments[0]?.id ?? "default"), false);
@@ -357,6 +375,14 @@ function receive(message: HubMessage): void {
       // A permanent resident's reply and briefing arrive with its change of state.
       if (message.agent.kind === "resident" && message.agent.id === selected) void loadDetails();
       break;
+    case "ask":
+      if (!asks.some((ask) => ask.id === message.ask.id)) asks.push(message.ask);
+      break;
+    case "ask-closed": {
+      const at = asks.findIndex((ask) => ask.id === message.id);
+      if (at >= 0) asks.splice(at, 1);
+      break;
+    }
     case "agent-remove":
       everyone.delete(message.id);
       if (!agents.delete(message.id)) return render();
@@ -399,11 +425,11 @@ game.events.once(RESIDENTS_READY, () => {
   residents()!.onEvent = (kind, at) => sound.play(kind, at);
   if (demo) {
     const made = demoAgents(demoCount);
-    receive({ type: "snapshot", environments: [{ id: "demo", name: "Demo", folder: "" }], agents: made, feed: [], mail: [] });
+    receive({ type: "snapshot", environments: [{ id: "demo", name: "Demo", folder: "" }], agents: made, feed: [], mail: [], asks: [] });
     // `/?demo=8&busy` gives them a changing stream of work, to watch behaviour without live sessions.
     if (query.has("busy")) startBusyDemo(made, receive);
   } else {
-    residents()?.apply({ type: "snapshot", environments, agents: [...agents.values()], feed: [], mail: [] });
+    residents()?.apply({ type: "snapshot", environments, agents: [...agents.values()], feed: [], mail: [], asks: [] });
     render();
   }
 });

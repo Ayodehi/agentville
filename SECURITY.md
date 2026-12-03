@@ -28,9 +28,9 @@ Of particular interest:
 - **The hub is reachable only from your own machine, and you are its only
   user.** It listens on `127.0.0.1` and has no login. Do not put it behind a
   reverse proxy, forward its port publicly, or bind it to a network interface.
-  Anyone who can load the page can approve a message, and that includes
-  another account logged in to the same computer: do not run it on a shared
-  machine.
+  Anyone who can load the page can watch your sessions' activity, and that
+  includes another account logged in to the same computer: do not run it on a
+  shared machine. Answering and approving need the pairing key (below).
 - **Your user account is trusted.** Another program running as you can already
   read your Claude Code files and could imitate the page. Agentville does not
   defend against that.
@@ -40,9 +40,11 @@ Of particular interest:
 
 ## What protects you
 
-**The page.** Requests that change or approve anything are accepted only with
-the village's own origin, so another website open in your browser cannot make
-them, and requests a browser marks as coming from another site are refused
+**The page.** Requests that answer, change or approve anything are accepted
+only with the village's own origin and the pairing key. The key is kept in
+`data/page-key`, readable only by you, and reaches a browser once, after the
+`#` of the link `npm run pair` opens, which browsers do not send to servers.
+So another website open in your browser cannot make these requests, and requests a browser marks as coming from another site are refused
 outright, reads included. The page server hands out only the page's own
 source, never other files in the project folder. The residents' own tool
 endpoints are served at an address containing a secret that changes each time
@@ -52,6 +54,14 @@ the hub starts, and refuse browsers altogether.
 your Slack account sends back what the page showed you, and is refused if that
 has changed in the meantime. Drafts have identifiers that cannot be guessed
 and are never reused.
+
+**Answering a session from the village.** A permission prompt or a
+multiple-choice question is shown with the command, file contents or choices
+in full. The only lasting choices offered are the ones Claude Code itself
+suggested, and of those only rules that allow a named tool and the switch to
+accepting edits for the session. An answer goes back through the hook that
+asked, so it can only settle that one request. No resident can answer: the
+Mayor and the Messenger have no access to this.
 
 **The Mayor** has no tools that write files, run commands or reach outside. His
 outside reading is done by a separate clerk session whose only built-in tool is
@@ -107,8 +117,11 @@ login only.
   loses the tool that fetches a page of his choosing, but a search query is
   itself sent to the search provider.
 - **Other programs running as you** can post made-up hook events to the hub,
-  and so make up villagers. They cannot approve anything from a browser's
-  origin, but see "What Agentville assumes".
+  and so make up villagers and questions, and can read the pairing key. See
+  "What Agentville assumes".
+- **Allowing from the village is as real as allowing in the terminal.** The
+  command shown is cut off after 4,000 characters, and says so; read the rest
+  in the terminal before allowing something that long.
 - **A model reads your data.** The Mayor's clerk, his tasks and the Messenger
   send what they read to the model provider, as any Claude Code session does.
 - **Prompt injection is reduced, not removed.** A message written to mislead

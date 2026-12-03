@@ -10,9 +10,9 @@ piece lives in the code.
 
 - **Start at login.** A command that installs the hub as a macOS login item,
   so the village is there without a terminal left open.
-- **A secret held by the page for approvals.** Today an approval is accepted
-  from the village's own origin. A secret handed to the page when it loads
-  would also keep out another local program that imitates the page.
+- **Answering from the village: more.** Say which villager is asking without
+  selecting it; a sound of its own; perhaps plans, in a window made for long
+  documents.
 - **Tasks: active hours.** Let a scheduled task run only during set hours.
 - **Tasks that draft.** Let a task's findings become a draft message that
   waits for the user, and be delivered by the Messenger.

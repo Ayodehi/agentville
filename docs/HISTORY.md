@@ -114,6 +114,8 @@ Claude Code sessions --hooks--> Hub --WebSocket--> Village page (browser)
 - [x] How agents use them - guidance travels in the MCP server's own instructions, so no `CLAUDE.md` is edited
 - [x] Mail delivered to busy agents at their next tool call - the hub's answer to the hook carries it
 - [x] Waking idle agents - a background wake-up hook (`hooks/wait.sh`), for messages from you only and interactive sessions only. Channels were evaluated and not used: they need a launch flag on every session
+- [x] Answering from the village - a blocking `PermissionRequest` hook (`hooks/ask.sh`) hands the request to the hub (`hub/asks.ts`) and waits; the page shows a card in the dialogue window and its answer goes back as the hook's output. Verified by experiment: the terminal's prompt stays up meanwhile, the first answer counts, a late hook answer is ignored, and a timed-out hook leaves the terminal's prompt standing. Plans (`ExitPlanMode`) are deliberately left to the terminal.
+- [x] Pairing - a key in `data/page-key` (`hub/pageKey.ts`, `npm run pair`) that every request which answers, approves or changes something must carry (`web/src/key.ts`).
 - [x] Visualise messages as couriers - a wisp of light for your messages, agent mail, and Claude Code's built-in message tool (the last not yet seen live)
 - [x] Type a message to an agent from the village - the box under a selected resident's dialogue
 - Rules: mail goes to main sessions only and never crosses environments; mail between agents never wakes anyone and is labelled as from a peer; limits in `hub/mail.ts`

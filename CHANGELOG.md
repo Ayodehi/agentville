@@ -5,6 +5,15 @@ Notable changes to Agentville. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Answer a session from the village: permission prompts (allow, allow with
+  Claude Code's suggested rule, or refuse with a reason) and multiple-choice
+  questions (including several answers and your own words). The terminal's
+  prompt stays up and the first answer counts. Needs the hooks reinstalled.
+- Pairing: `npm run pair` gives a browser the key that answering, approving
+  and changing settings now require. Unpaired browsers are view-only.
+
 ## [0.1.0] - Initial public release
 
 ### Added

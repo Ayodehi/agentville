@@ -170,6 +170,31 @@ export interface HeartbeatMessage {
   clients: number;
 }
 
+/** One multiple-choice question a villager is asking. */
+export interface AskQuestion {
+  question: string;
+  header?: string;
+  multiSelect: boolean;
+  options: Array<{ label: string; description?: string }>;
+}
+
+/** Something a villager is asking the user, which can be answered from the village or the terminal. */
+export interface AskView {
+  id: string;
+  agentId: string;
+  environment: string;
+  createdAt: number;
+  tool: string;
+  kind: "permission" | "question";
+  /** For a permission: what it wants to do, in a line, and in full. */
+  title?: string;
+  detail?: string;
+  /** For a permission: "do not ask again" choices, as Claude Code suggested them. */
+  rules?: string[];
+  /** For a question. */
+  questions?: AskQuestion[];
+}
+
 /** Full state, sent right after `hello`. */
 export interface SnapshotMessage {
   type: "snapshot";
@@ -179,6 +204,8 @@ export interface SnapshotMessage {
   agents: Agent[];
   feed: FeedItem[];
   mail: Mail[];
+  /** What villagers are asking the user right now. */
+  asks: AskView[];
 }
 
 export interface AgentUpsertMessage {
@@ -210,6 +237,18 @@ export interface CourierMessage {
   environment: string;
 }
 
-export type StateMessage = AgentUpsertMessage | AgentRemoveMessage | FeedItemMessage | MailMessage | CourierMessage;
+/** A villager is asking the user something. */
+export interface AskMessage {
+  type: "ask";
+  ask: AskView;
+}
+
+/** It was answered, here or in the terminal, or is no longer being asked. */
+export interface AskClosedMessage {
+  type: "ask-closed";
+  id: string;
+}
+
+export type StateMessage = AgentUpsertMessage | AgentRemoveMessage | FeedItemMessage | MailMessage | CourierMessage | AskMessage | AskClosedMessage;
 
 export type HubMessage = HelloMessage | HeartbeatMessage | SnapshotMessage | StateMessage;
