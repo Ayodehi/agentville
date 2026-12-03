@@ -1,0 +1,6 @@
+{
+  "name": "agentville-opencode",
+  "private": true,
+  "type": "module",
+  "description": "Shows OpenCode sessions in Agentville (watch-only)"
+}

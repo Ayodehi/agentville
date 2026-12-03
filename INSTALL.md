@@ -139,6 +139,51 @@ Such an environment is watch-only: no answering, messages or residents. Its
 villagers do not wait on you unless Codex writes an approval request to the
 rollout.
 
+### OpenCode sessions
+
+An environment can hold OpenCode (2.x) sessions instead. OpenCode tells the
+village what its sessions do through a small plugin, `integrations/opencode/`,
+which reads OpenCode's events and posts them to the hub. Nothing is answered
+from the village: permissions and questions are shown as waiting, and you
+answer them in OpenCode.
+
+```json
+{ "id": "opencode", "name": "OpenCode", "engine": "opencode", "home": "~/.config/opencode" }
+```
+
+Then add the plugin to OpenCode's config (`~/.config/opencode/opencode.json`,
+or a project's `opencode.json`), with that environment's id:
+
+```json
+{
+  "plugins": [
+    { "package": "/path/to/agentville/integrations/opencode", "options": { "environment": "opencode" } }
+  ]
+}
+```
+
+Or copy (or link) the folder to `~/.config/opencode/plugins/agentville/`,
+where OpenCode finds it by itself; it then posts to the environment
+`opencode`.
+
+OpenCode loads plugins for a folder when the first turn there starts, not
+when it starts up, so a villager arrives with its first prompt. Sessions
+made before that arrive then too, without their title.
+
+- `home`: OpenCode's config folder. Only shown; the plugin does the work.
+- `options.single`: `true` shows every session as one villager, named after
+  the environment. Useful when a front end starts a new session per message.
+- The plugin's `options.port`: the hub's port, if not 4747
+  (`AGENTVILLE_PORT` is read too).
+- `village`: the id of another environment to show these villagers in.
+- `quietMinutes`: how long a session may say nothing before it leaves (360,
+  `0` for never).
+
+The plugin sends only what the village shows (tool names and their file,
+command or pattern, your prompt, the agent's last words, token counts), never
+what a tool returned or the files you attach. If the hub is not running, it
+drops the events and OpenCode carries on.
+
 ## 5. Optional: the permanent residents
 
 Open **Settings** in the village's header.
