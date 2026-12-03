@@ -83,6 +83,9 @@ Notable changes to Agentville. The format follows
   Complete tagged blocks at the start are now skipped; a prompt that is only
   such blocks reads as before.
 
+- `npm run pair` no longer prints the pairing key when the browser opener runs
+  but fails (Node's error message repeated the whole command line).
+
 ## [1.1.0] - 2026-12-02
 
 ### Added
