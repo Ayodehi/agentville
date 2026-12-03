@@ -74,6 +74,14 @@ Notable changes to Agentville. The format follows
   the `PATH` (or at `AGENTVILLE_CHROME`). If the notifier is not installed the
   hub says so once instead of on every wait. CI also runs on Ubuntu.
 
+- Phones and foldables. On a narrow screen the map is a strip above a list of
+  the windows, with what you can answer first; "N waiting on you" takes you to
+  each one waiting. On a foldable's inner screen or a small tablet the map has
+  a side panel. The layout follows the width alone, so folding, unfolding or
+  turning keeps the selection, the map's place, the list's place and a
+  half-typed reply. Pinch to zoom, 44px targets, safe-area insets, and a web
+  app manifest with icons for Add to Home Screen (no offline caching).
+
 ### Fixed
 
 - Restarting the hub lost what it had been told only once. A villager that
