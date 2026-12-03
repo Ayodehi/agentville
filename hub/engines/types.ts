@@ -58,7 +58,8 @@ interface Base {
 }
 
 export type EngineEvent =
-  | (Base & { kind: "session-start"; cwd?: string; title?: string; resumed?: boolean })
+  /** `quiet`: the session is already known, this only fills in its folder and title (no feed line, no change of state). */
+  | (Base & { kind: "session-start"; cwd?: string; title?: string; resumed?: boolean; quiet?: boolean })
   | (Base & { kind: "session-end"; reason?: string })
   /** A turn began. `prompt` is what the user asked, when the engine says. */
   | (Base & { kind: "turn-start"; prompt?: string })

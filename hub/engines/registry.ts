@@ -2,6 +2,7 @@
 // removing one is deleting its file and its line below.
 
 import type { Environment } from "../environments.ts";
+import { codexAdapter } from "./codex.ts";
 import type { EngineEvent } from "./types.ts";
 
 export interface EngineAdapter {
@@ -35,7 +36,7 @@ const plainEvents: EngineAdapter = {
   translator: () => (posted) => (posted && typeof posted === "object" && typeof (posted as { kind?: unknown }).kind === "string" ? [posted as EngineEvent] : []),
 };
 
-export const ADAPTERS = new Map<string, EngineAdapter>([[plainEvents.name, plainEvents]]);
+export const ADAPTERS = new Map<string, EngineAdapter>([plainEvents, codexAdapter].map((adapter) => [adapter.name, adapter]));
 
 export function adapterFor(engine: string): EngineAdapter | undefined {
   return ADAPTERS.get(engine);

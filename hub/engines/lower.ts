@@ -44,7 +44,8 @@ export function toHookEvent(event: EngineEvent): HookEvent | null {
   const base = { session_id: event.session, ...(event.agent ? { agent_id: event.agent } : {}) };
   switch (event.kind) {
     case "session-start":
-      return { ...base, hook_event_name: "SessionStart", source: event.resumed ? "resume" : "startup", ...(event.cwd ? { cwd: event.cwd } : {}), ...(event.title ? { session_title: event.title } : {}), ...(event.model ? { model: event.model } : {}) };
+      // A quiet start is said as Claude Code's mid-session SessionStart (after compaction): it changes nothing but the folder.
+      return { ...base, hook_event_name: "SessionStart", source: event.quiet ? "compact" : event.resumed ? "resume" : "startup", ...(event.cwd ? { cwd: event.cwd } : {}), ...(event.title ? { session_title: event.title } : {}), ...(event.model ? { model: event.model } : {}) };
     case "session-end":
       return { ...base, hook_event_name: "SessionEnd", ...(event.reason ? { reason: event.reason } : {}) };
     case "turn-start":
