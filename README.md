@@ -59,6 +59,12 @@ Settings, and each runs as headless Claude Code sessions under your own login.
   you switch on. A message to anyone but yourself is drafted, shown to you with
   the recipient he found, and sent only when you press Send, exactly as
   approved.
+- **The Tinkerer** is the village's issue desk. Tell him what is broken, or
+  let a stuck villager report it to him; he reads what happened, finds the
+  cause and writes down a suggested fix. He also checks the village's own
+  workings (hooks, connectors that have stopped working, the sign-in) and
+  takes over when a villager keeps failing. He never changes anything: a fix
+  for a villager is a draft you send.
 
 Nothing a resident does reaches another person or another agent without your
 approval in the page. [SECURITY.md](SECURITY.md) describes how that is enforced

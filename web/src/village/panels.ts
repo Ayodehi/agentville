@@ -72,6 +72,8 @@ export class Panels {
   private form = el("form", "speak");
   private input = el("input");
   private feedback = el("span", "feedback");
+  /** Which of the Tinkerer's issues the user has opened out or folded away. */
+  private issueFolds = new Map<string, boolean>();
   /** What the selected villager is asking. Its cards stay put between redraws, so a half-made answer is not lost. */
   private asking = el("div", "asking");
   /** True while the user is typing a new name: the status window must not be redrawn under them. */
@@ -101,6 +103,8 @@ export class Panels {
     private onTask: (environment: string, taskId: string, keep: boolean) => void = () => {},
     /** Answer something a villager is asking; resolves to a problem to show, or null. */
     private onAnswer: (askId: string, reply: unknown) => Promise<string | null> = async () => null,
+    /** Close, reopen, remove or hand the Tinkerer one of his issues. */
+    private onIssue: (agentId: string, issueId: string, action: "resolve" | "reopen" | "remove" | "investigate") => void = () => {},
   ) {
     this.status.hidden = this.dialogue.hidden = true;
     this.input.type = "text";
@@ -135,7 +139,7 @@ export class Panels {
 
   /** Fold the party list down to its title bar, or open it again. The choice is remembered. */
   /** A way into this resident's page of the Settings panel. */
-  private settingsLink(tab: "mayor" | "messenger"): HTMLElement {
+  private settingsLink(tab: "mayor" | "messenger" | "tinker"): HTMLElement {
     const link = el("button", "settings-link", "Settings →");
     link.type = "button";
     link.addEventListener("click", () => window.dispatchEvent(new CustomEvent("agentville:settings", { detail: tab })));
@@ -201,6 +205,7 @@ export class Panels {
       return;
     }
     const messenger = agent.kind === "resident" && agent.agentType === "messenger";
+    const tinker = agent.kind === "resident" && agent.agentType === "tinker";
 
     if (this.renaming) return this.say(agent, character, details?.lastMessage ?? null);
 
@@ -214,7 +219,7 @@ export class Panels {
     title.append(
       name,
       ...(agent.nickname && agent.kind !== "resident" ? [el("span", "", [agent.name, agent.project].filter((part, i, all) => part && all.indexOf(part) === i).join(" · "))] : []),
-      el("span", "", agent.kind === "resident" ? (messenger ? "Carrier of messages" : "Keeper of the village record") : character ? `${character.name} · ${POOL_WORD[character.pool] ?? character.pool}` : "Resident"),
+      el("span", "", agent.kind === "resident" ? (messenger ? "Carrier of messages" : tinker ? "Mender of what breaks" : "Keeper of the village record") : character ? `${character.name} · ${POOL_WORD[character.pool] ?? character.pool}` : "Resident"),
       el("span", `state status-${agent.status}`, STATUS_WORD[agent.status]),
     );
     head.append(portrait(character, 60), title);
@@ -277,18 +282,19 @@ export class Panels {
       ...(messenger && details?.confirmIdentity ? [this.identity(agent, details.confirmIdentity)] : []),
       ...(messenger ? (details?.outbox ?? []).map((draft) => this.outgoing(agent, draft)) : []),
       ...(messenger ? this.messengerSections(details) : []),
-      ...(agent.kind === "resident" && !messenger ? [el("h3", "", "Briefing"), marked("briefing", details?.briefing || "Nothing to report yet. Ask me about any villager.")] : []),
+      ...(tinker ? this.issueSections(agent, details?.issues ?? []) : []),
+      ...(agent.kind === "resident" && !messenger && !tinker ? [el("h3", "", "Briefing"), marked("briefing", details?.briefing || "Nothing to report yet. Ask me about any villager.")] : []),
       ...(agent.kind === "resident" && details?.proposedNotes !== undefined ? [this.proposal(agent, details.proposedNotes)] : []),
-      ...(agent.kind === "resident" && !messenger ? this.taskSections(agent, details?.tasks ?? []) : []),
+      ...(agent.kind === "resident" && !messenger && !tinker ? this.taskSections(agent, details?.tasks ?? []) : []),
       ...(mail.length > 0 ? [el("h3", "", "Mail"), post] : []),
-      ...(agent.kind === "resident" ? [this.settingsLink(messenger ? "messenger" : "mayor")] : []),
+      ...(agent.kind === "resident" ? [this.settingsLink(messenger ? "messenger" : tinker ? "tinker" : "mayor")] : []),
       ...(agent.kind === "resident" ? [] : [el("h3", "", "Recent"), actions.length > 0 ? log : el("p", "empty", "Nothing seen yet.")]),
       ...(day.childElementCount > 0 ? [el("h3", "", "Earlier today"), day] : []),
     );
 
     // Only a main session can be spoken to.
     this.form.hidden = agent.kind === "subagent" || agent.status === "done";
-    this.input.placeholder = messenger ? "Ask the Messenger to send something…" : agent.kind === "resident" ? "Ask the Mayor…" : `Speak to ${displayName(agent)}…`;
+    this.input.placeholder = messenger ? "Ask the Messenger to send something…" : tinker ? "Tell the Tinkerer what is wrong…" : agent.kind === "resident" ? "Ask the Mayor…" : `Speak to ${displayName(agent)}…`;
 
     this.say(agent, character, details?.lastMessage ?? null);
   }
@@ -406,6 +412,43 @@ export class Panels {
       buttons,
     );
     return box;
+  }
+
+  /** The Tinkerer's issues: what is unresolved, opened out, and what was resolved lately, in a line each. */
+  private issueSections(agent: Agent, issues: NonNullable<AgentDetails["issues"]>): HTMLElement[] {
+    const STATUS = { open: "Open", researching: "Looking into it", suggested: "Fix suggested", resolved: "Resolved" };
+    const list = el("ul", "issues");
+    for (const issue of issues) {
+      const row = el("li", `issue is-${issue.status}`);
+      const fold = el("details");
+      // What needs a decision is shown opened out, until the user folds it; the window is redrawn often, so their choice is remembered.
+      fold.open = this.issueFolds.get(issue.id) ?? issue.status === "suggested";
+      fold.addEventListener("toggle", () => this.issueFolds.set(issue.id, fold.open));
+      const summary = el("summary");
+      summary.append(el("span", "state", STATUS[issue.status]), el("strong", "", issue.title));
+      const when = new Date(issue.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      fold.append(summary, el("small", "", `From ${issue.from}${issue.seen > 1 ? ` · reported ${issue.seen} times` : ""} · ${when}`));
+      if (issue.report) fold.append(el("h4", "", "Reported"), el("p", "report", issue.report));
+      if (issue.findings) fold.append(el("h4", "", "What he found"), marked("briefing", issue.findings));
+      if (issue.fix) fold.append(el("h4", "", "Suggested fix"), marked("briefing", issue.fix));
+      if (issue.outside && (issue.findings || issue.fix)) fold.append(el("p", "hint", "Written after he searched the web: weigh it as you would anything found there."));
+      const choice = (label: string, action: "resolve" | "reopen" | "remove" | "investigate"): HTMLButtonElement => {
+        const button = el("button", "", label);
+        button.type = "button";
+        button.addEventListener("click", () => {
+          button.disabled = true;
+          this.onIssue(agent.id, issue.id, action);
+        });
+        return button;
+      };
+      const buttons = el("div", "choices");
+      if (issue.status === "resolved") buttons.append(choice("Reopen", "reopen"), choice("Remove", "remove"));
+      else buttons.append(choice(issue.findings ? "Look again" : "Look into it", "investigate"), choice("Resolved", "resolve"), choice("Remove", "remove"));
+      fold.append(buttons);
+      row.append(fold);
+      list.append(row);
+    }
+    return [el("h3", "", "Issues"), issues.length > 0 ? list : el("p", "empty", "Nothing is broken that I know of. Tell me if something is.")];
   }
 
   /** Keep one card per thing being asked: new ones are added, settled ones go, and the rest are left exactly as they are. */
@@ -528,7 +571,7 @@ export class Panels {
     buttons.append(choice(`Send to ${relay.toName}`, true), choice("Drop", false));
     box.append(
       el("h3", "", `For ${relay.toName}, from you`),
-      el("p", "hint", relay.afterOutside ? "Drafted after the Mayor read outside sources: check it says only what you asked. Sent as your own message." : "Drafted by the Mayor. Sent as your own message, once you say so."),
+      el("p", "hint", relay.afterOutside ? `Drafted after ${displayName(agent)} read outside sources: check it says only what you would say. Sent as your own message.` : `Drafted by ${displayName(agent)}. Sent as your own message, once you say so.`),
       words,
       buttons,
     );

@@ -129,6 +129,10 @@ Open **Settings** in the village's header.
   switch, retime, run or delete them here.
 - **Messenger** tab: switch him on and choose his connections. Other people and
   channels are a separate switch from messages to yourself.
+- **Tinkerer** tab: switch him on, choose his model, and say whether he keeps
+  watch (looks into new issues by himself and runs the upkeep checks a few
+  times a day) or acts only when spoken to. "Run the upkeep checks now" is
+  here too. Sessions started after he is switched on can report to him.
 - **Village** tab: the village record, and project names.
 
 Changes apply at once and are saved in the environment's own config directory,
@@ -174,6 +178,8 @@ Everything stays on your machine.
 | The Mayor's notes and conversation | `<config dir>/agentville/mayor/` |
 | The Mayor's briefing, tasks, and notes waiting for you | `<config dir>/agentville/mayor-kept/` (a folder he cannot read) |
 | The Messenger's confirmed identity and contacts | `<config dir>/agentville/messenger/` |
+| The Tinkerer's conversation | `<config dir>/agentville/tinker/` |
+| The Tinkerer's issue list and what the upkeep checks remember | `<config dir>/agentville/tinker-kept/` |
 
 ## Removing it
 

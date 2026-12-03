@@ -29,15 +29,17 @@ interface View {
   mayor: { enabled: boolean; triageModel: string; model: string; connectors: boolean; sources?: string; longWaitMinutes: number; tasksEnabled: boolean; taskModel: string };
   tasks: TaskRow[];
   messenger: { enabled: boolean; model: string; connections: { slack: { enabled: boolean; others: boolean }; teams: { enabled: boolean } }; slackSelf: string | null };
+  tinker: { enabled: boolean; model: string; watch: boolean };
   tools: { at: number | null; total: number | null; found: number; refreshing: boolean; connectors: Connector[] };
   projects: Array<{ folder: string; name: string; source: "user" | "mayor" | "folder" }>;
 }
 
-type Tab = "mayor" | "tasks" | "messenger" | "village";
+type Tab = "mayor" | "tasks" | "messenger" | "tinker" | "village";
 const TABS: Array<[Tab, string]> = [
   ["mayor", "Mayor"],
   ["tasks", "Tasks"],
   ["messenger", "Messenger"],
+  ["tinker", "Tinkerer"],
   ["village", "Village"],
 ];
 const SOURCES = { user: "named by you", mayor: "named by the Mayor", folder: "the folder's name" };
@@ -174,6 +176,7 @@ export class SettingsPanel {
     } else if (this.tab === "mayor") this.mayorTab(body, this.view);
     else if (this.tab === "tasks") this.tasksTab(body, this.view);
     else if (this.tab === "messenger") this.messengerTab(body, this.view);
+    else if (this.tab === "tinker") this.tinkerTab(body, this.view);
     else this.villageTab(body, this.view);
 
     this.root.replaceChildren(head, tabs, body);
@@ -418,6 +421,43 @@ export class SettingsPanel {
       }
       body.append(box);
     }
+  }
+
+  private tinkerTab(body: HTMLElement, view: View): void {
+    const tinker = view.tinker;
+    body.append(
+      this.toggleRow(
+        "The Tinkerer lives here",
+        "Problems are reported to him: by you, by a villager that is stuck, or by the village's own checks. He finds the cause and suggests a fix. He never changes anything himself.",
+        tinker.enabled,
+        (on) => void this.send({ patch: { tinker: { enabled: on } } }),
+      ),
+    );
+    if (!tinker.enabled) return;
+    body.append(
+      this.textRow("Model", tinker.model, (value) => void this.send({ patch: { tinker: { model: value } } })),
+      this.toggleRow(
+        "Keep watch",
+        "He looks into new issues by himself (up to six an hour), takes over from the Mayor when a villager keeps failing, and checks the village's workings a few times a day: hooks, connectors that have stopped working, and the sign-in. Off, he acts only when you speak to him.",
+        tinker.watch,
+        (on) => void this.send({ patch: { tinker: { watch: on } } }),
+      ),
+    );
+    const check = el("button", "", "Run the upkeep checks now");
+    check.type = "button";
+    check.addEventListener("click", () => {
+      check.disabled = true;
+      check.textContent = "Checking… what fails appears in his issue list";
+      void this.send({ upkeep: true });
+    });
+    body.append(
+      check,
+      el(
+        "p",
+        "hint",
+        "What he may read: the village record, Agentville's own folder, and the folder of any session with an open issue. Files that usually hold secrets (.env, keys, credentials) are denied to him. He can search the web but not open a page of his choosing, and has no connectors.",
+      ),
+    );
   }
 
   private messengerTab(body: HTMLElement, view: View): void {

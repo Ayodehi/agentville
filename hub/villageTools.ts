@@ -30,7 +30,8 @@ const INSTRUCTIONS = [
 export type VillageCall =
   | { tool: "say"; text: string }
   | { tool: "status"; text: string }
-  | { tool: "send"; to: string; text: string };
+  | { tool: "send"; to: string; text: string }
+  | { tool: "report"; title: string; details: string };
 
 /** Recognise a hook event's tool call as one of the village's tools. */
 export function villageCall(toolName: unknown, input: unknown): VillageCall | null {
@@ -44,6 +45,10 @@ export function villageCall(toolName: unknown, input: unknown): VillageCall | nu
       return { tool: "status", text: text.slice(0, STATUS_LIMIT) };
     case "send":
       return typeof args.to === "string" && text ? { tool: "send", to: args.to, text } : null;
+    case "report_issue": {
+      const title = typeof args.title === "string" ? args.title.trim() : "";
+      return title ? { tool: "report", title: title.slice(0, 80), details: (typeof args.details === "string" ? args.details : "").slice(0, 2000) } : null;
+    }
     default:
       return null;
   }
@@ -65,7 +70,7 @@ const reply = (text: string, isError = false): { content: Array<{ type: "text"; 
   ...(isError ? { isError } : {}),
 });
 
-function build(environment: string, agents: () => Iterable<Agent>, hasMayor: boolean): McpServer {
+function build(environment: string, agents: () => Iterable<Agent>, hasMayor: boolean, hasTinker: boolean): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: "1.1.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
@@ -102,17 +107,32 @@ function build(environment: string, agents: () => Iterable<Agent>, hasMayor: boo
       return reply(`Posted to ${labelOf(found.agent)}. They will read it at their next step. If it could not be delivered you will be told shortly.`);
     },
   );
+  // Offered only where there is someone to report to.
+  if (hasTinker) {
+    server.registerTool(
+      "village_report_issue",
+      {
+        description:
+          "Report a problem you cannot get past to the Tinkerer, the village's issue desk: an error that keeps coming back, a tool or connector that will not work, something broken in your set-up. He researches it and suggests a fix, which reaches you as a message from your user if they approve it. Do not wait for it: carry on or tell your user you are blocked. Not for ordinary task problems you can solve yourself.",
+        inputSchema: {
+          title: z.string().min(3).max(80).describe("A few words naming the problem"),
+          details: z.string().max(2000).describe("What you were doing, the exact error text, and what you already tried. No secrets."),
+        },
+      },
+      async () => reply("Reported to the Tinkerer. He will look into it. Any suggestion reaches you later as a message from your user, so do not wait for one."),
+    );
+  }
   return server;
 }
 
 /** Answer one MCP request. Stateless: each request gets a fresh server. */
-export async function handleMcp(req: IncomingMessage, res: ServerResponse, environment: string, agents: () => Iterable<Agent>, hasMayor = false): Promise<void> {
+export async function handleMcp(req: IncomingMessage, res: ServerResponse, environment: string, agents: () => Iterable<Agent>, hasMayor = false, hasTinker = false): Promise<void> {
   if (req.method !== "POST") {
     res.writeHead(405, { allow: "POST", "content-type": "application/json" });
     res.end(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Method not allowed." }, id: null }));
     return;
   }
-  const server = build(environment, agents, hasMayor);
+  const server = build(environment, agents, hasMayor, hasTinker);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => {
     void transport.close();

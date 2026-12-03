@@ -16,6 +16,8 @@ piece lives in the code.
 - **Tasks: active hours.** Let a scheduled task run only during set hours.
 - **Tasks that draft.** Let a task's findings become a draft message that
   waits for the user, and be delivered by the Messenger.
+- **The Tinkerer: more checks.** Sessions left running on old hooks after an
+  update, and a villager's issue closing itself when its failures stop.
 - **Limits in Settings.** The residents' hourly ceilings are constants in the
   code.
 

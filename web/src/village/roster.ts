@@ -7,12 +7,15 @@ import type { Agent } from "../../../shared/events.ts";
 export const MAYOR_CHARACTER = "sage";
 /** So does the Messenger. */
 export const MESSENGER_CHARACTER = "courier";
-const RESERVED = new Set([MAYOR_CHARACTER, MESSENGER_CHARACTER]);
+/** And the Tinkerer. */
+export const TINKER_CHARACTER = "tinker";
+const RESERVED = new Set([MAYOR_CHARACTER, MESSENGER_CHARACTER, TINKER_CHARACTER]);
+const RESIDENT_CHARACTER = { mayor: MAYOR_CHARACTER, messenger: MESSENGER_CHARACTER, tinker: TINKER_CHARACTER };
 
 /** Which permanent resident an agent is, if it is one. */
-export function residentRole(agent: Pick<Agent, "kind" | "agentType">): "mayor" | "messenger" | null {
+export function residentRole(agent: Pick<Agent, "kind" | "agentType">): "mayor" | "messenger" | "tinker" | null {
   if (agent.kind !== "resident") return null;
-  return agent.agentType === "messenger" ? "messenger" : "mayor";
+  return agent.agentType === "messenger" ? "messenger" : agent.agentType === "tinker" ? "tinker" : "mayor";
 }
 
 /** Characters who work magic. They, and the Mayor, travel by portal rather than on foot. */
@@ -61,7 +64,7 @@ export function pickCharacter(
   let characters = all;
   if (characters.length === 0) return null;
   const role = residentRole(agent);
-  if (role) return characters.find((c) => c.id === (role === "messenger" ? MESSENGER_CHARACTER : MAYOR_CHARACTER)) ?? characters[0]!;
+  if (role) return characters.find((c) => c.id === RESIDENT_CHARACTER[role]) ?? characters[0]!;
   const pool = poolFor(agent);
   const others = characters.filter((c) => !RESERVED.has(c.id));
   if (others.length > 0) characters = others;
