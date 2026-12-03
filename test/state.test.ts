@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   applyEvent,
   applySubagentMeta,
+  askedPart,
   createState,
   DONE_LINGER_MS,
   reconcileSessions,
@@ -297,4 +298,22 @@ test("an agent's task is its latest real prompt, or what a helper was summoned f
   assert.equal(state.agents.get(subagentKey(S, "B"))!.task, null);
   applySubagentMeta(state, S, "B", { description: "Plan the fix" });
   assert.equal(state.agents.get(subagentKey(S, "B"))!.task, "Plan the fix");
+});
+
+test("context an app puts in front of a prompt is not what the person asked", () => {
+  const wrapped = '<saved_memory source="app">likes tabs</saved_memory>\n<app-instructions>\nbe brief\n</app-instructions>\n\nfix the login bug';
+  assert.equal(askedPart(wrapped), "fix the login bug");
+  assert.equal(askedPart("fix the login bug"), "fix the login bug");
+  assert.equal(askedPart("<task-notification>done</task-notification>"), "");
+  // An unclosed tag is part of the prompt, not context.
+  assert.equal(askedPart("<div> is not closed, why?"), "<div> is not closed, why?");
+
+  const state = createState();
+  applyEvent(state, ev("UserPromptSubmit", { prompt: wrapped }), 1000);
+  assert.equal(state.agents.get(S)!.task, "fix the login bug");
+  assert.equal(state.feed.at(-1)!.text, "Asked: fix the login bug");
+  // Only context: the task stays, and the feed still says what came in.
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "<task-notification>done</task-notification>" }), 2000);
+  assert.equal(state.agents.get(S)!.task, "fix the login bug");
+  assert.equal(state.feed.at(-1)!.text, "Received a background task update");
 });
