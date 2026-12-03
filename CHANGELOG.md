@@ -117,9 +117,10 @@ Notable changes to Agentville. The format follows
 - Codex sessions as villagers (`"engine": "codex"`), read from the rollout
   files under the Codex home. No change to Codex's configuration; watch-only.
 
-- A badge in the party list and an "Engine" line in the status window for a
-  villager run by another engine (Codex, OpenCode). Claude Code's villagers
-  look as before.
+- A badge in the party list, and Engine and Model lines in the status window,
+  for a villager run by another engine (Codex, or plain posted events). Claude
+  Code's villagers are unmarked. Model names drop any provider path and
+  Claude's "claude-" prefix.
 
 - The Tinkerer, a third permanent resident and the village's issue desk. Off
   until switched on in Settings, per environment.

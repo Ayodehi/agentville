@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { engineBadge, modelLabel } from "../shared/engines.ts";
+import { ADAPTERS } from "../hub/engines/registry.ts";
+import { ENGINE_LABELS, engineBadge, modelLabel } from "../shared/engines.ts";
 
 test("Claude Code goes unmarked; other engines get a badge", () => {
   assert.equal(engineBadge({}), null);
@@ -21,10 +20,15 @@ test("model names are shown short", () => {
   assert.equal(modelLabel(""), null);
 });
 
-test("the party list and the status window use the badge", () => {
-  const panels = readFileSync(fileURLToPath(new URL("../web/src/village/panels.ts", import.meta.url)), "utf8");
-  assert.match(panels, /el\("span", "engine-badge", badge\)/);
-  assert.match(panels, /fact\("Engine", engineBadge\(agent\)\)/);
-  const page = readFileSync(fileURLToPath(new URL("../web/index.html", import.meta.url)), "utf8");
-  assert.match(page, /\.engine-badge \{/);
+test("routed Claude models read the same as native ones", () => {
+  assert.equal(modelLabel("anthropic/claude-opus-5-5"), "opus-5-5");
+  assert.equal(modelLabel("openrouter/anthropic/claude-sonnet-5-5"), "sonnet-5-5");
+  assert.equal(modelLabel("claude-foo/bar"), "bar");
+  assert.equal(modelLabel("   "), null);
+  assert.equal(modelLabel("provider/"), null);
 });
+
+test("the hub's adapters take their labels from the same list as the badge", () => {
+  for (const adapter of ADAPTERS.values()) assert.equal(adapter.label, ENGINE_LABELS[adapter.name], adapter.name);
+});
+

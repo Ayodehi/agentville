@@ -195,9 +195,16 @@ export class Panels {
         const text = el("div", "who");
         const name = el("strong", "", displayName(agent));
         if (agent.nickname && agent.project) name.append(el("small", "", ` · ${agent.project}`));
+        // The badge sits beside the name, not in it, so a long name is cut short before the badge is.
+        const top = el("div", "who-top");
+        top.append(name);
         const badge = engineBadge(agent);
-        if (badge) name.append(el("span", "engine-badge", badge));
-        text.append(name);
+        if (badge) {
+          // Read aloud as "Ember, Codex", not "EmberCodex".
+          top.append(el("span", "visually-hidden", ", "), el("span", "engine-badge", badge));
+          top.title = `Runs on ${badge}`;
+        }
+        text.append(top);
         const line = (helperWaiting && agent.status !== "waiting" ? "A helper is waiting on you" : watching ? "Waiting" : (agent.statusLine ?? STATUS_WORD[agent.status])) + (helpers > 0 ? ` · ${helpers} helper${helpers === 1 ? "" : "s"}` : "");
         text.append(el("span", "", line));
         row.append(portrait(character, 30), text);

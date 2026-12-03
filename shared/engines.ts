@@ -4,7 +4,8 @@
 
 import type { Agent } from "./events.ts";
 
-const LABELS: Record<string, string> = {
+/** Each engine's name as people see it. The hub's adapters take their labels from here, so there is one list. */
+export const ENGINE_LABELS: Record<string, string> = {
   codex: "Codex",
   opencode: "OpenCode",
   events: "Events",
@@ -14,11 +15,15 @@ const LABELS: Record<string, string> = {
 export function engineBadge(agent: Pick<Agent, "engine">): string | null {
   const engine = agent.engine ?? "claude";
   if (engine === "claude") return null;
-  return LABELS[engine] ?? engine;
+  return ENGINE_LABELS[engine] ?? engine;
 }
 
-/** A model's name as shown: "glm-5.3" or "gpt-6.1-sol" as they are, Claude's without its "claude-" prefix. */
+/**
+ * A model's name as shown: any provider path goes ("opencode-go/glm-5.3" and
+ * "openrouter/anthropic/claude-opus-5-5" become "glm-5.3" and "opus-5-5"),
+ * then Claude's "claude-" prefix.
+ */
 export function modelLabel(model: string | null | undefined): string | null {
-  if (!model) return null;
-  return model.replace(/^claude-/, "").replace(/^[^/]+\//, "");
+  const name = (model ?? "").trim().replace(/^.*\//, "").replace(/^claude-/, "");
+  return name || null;
 }

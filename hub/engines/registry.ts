@@ -2,6 +2,7 @@
 // removing one is deleting its file and its line below.
 
 import type { Environment } from "../environments.ts";
+import { ENGINE_LABELS } from "../../shared/engines.ts";
 import { codexAdapter } from "./codex.ts";
 import type { EngineEvent } from "./types.ts";
 
@@ -32,7 +33,7 @@ export interface EngineAdapter {
  */
 const plainEvents: EngineAdapter = {
   name: "events",
-  label: "Events",
+  label: ENGINE_LABELS.events!,
   translator: () => (posted) => (posted && typeof posted === "object" && typeof (posted as { kind?: unknown }).kind === "string" ? [posted as EngineEvent] : []),
 };
 
