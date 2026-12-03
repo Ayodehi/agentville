@@ -23,6 +23,10 @@ import {
   startProblem,
   carriesAddress,
   GATE_CURL,
+  callOutcome,
+  describeCalls,
+  SOURCES_LIMIT,
+  sourcesNote,
 } from "../hub/residents.ts";
 import type { Agent } from "../shared/events.ts";
 
@@ -490,4 +494,46 @@ test("what is held for the user, and what task runs found, is kept where the may
   } finally {
     cleanup();
   }
+});
+
+test("a tool that only counts is a read", () => {
+  assert.equal(isReadTool("mcp__mail__gmail_count"), true);
+  assert.equal(isReadTool("mcp__mail__count_unread"), true);
+  assert.equal(isReadTool("mcp__mail__count_and_delete"), false);
+});
+
+test("how a connector call ended is told apart: failed, a likely error, or an answer", () => {
+  const failed = callOutcome({ hook_event_name: "PostToolUseFailure", tool_name: "mcp__claude_ai_Gmail__search_threads", tool_input: { query: "in:inbox" }, error: "Authentication required.\nRun /mcp" });
+  assert.deepEqual(failed, { tool: "claude_ai_Gmail: search_threads", asked: '{"query":"in:inbox"}', outcome: "FAILED: Authentication required. Run /mcp" });
+  assert.match(callOutcome({ hook_event_name: "PostToolUse", tool_name: "mcp__x__list", tool_response: [{ type: "text", text: "Token has been expired or revoked" }] }).outcome, /^answered with what may be an error: .*revoked/);
+  assert.equal(callOutcome({ hook_event_name: "PostToolUse", tool_name: "mcp__x__list", tool_response: "x".repeat(1500) }).outcome, "answered (1,500 characters)");
+  assert.match(callOutcome({ hook_event_name: "PostToolUse", tool_name: "mcp__x__list", tool_response: `error ${"x".repeat(900)}` }).outcome, /^answered \(/, "a long answer that mentions an error is an answer");
+  assert.match(callOutcome({ hook_event_name: "PostToolUseFailure", tool_name: "mcp__x__list" }).outcome, /no reason given/);
+});
+
+test("the calls of a lookup are listed with what became of each", () => {
+  const heard = [{ tool: "mail: search", asked: "{}", outcome: "FAILED: sign in" }];
+  assert.deepEqual(describeCalls(["mcp__mail__search", "mcp__mail__search", "mcp__mail__get_thread"], ["mcp__mail__send"], heard), [
+    "- mail: search {} -> FAILED: sign in",
+    "- mail: get_thread -> allowed, but no answer was seen",
+    "- mail: send -> refused by the gate, not called",
+  ]);
+  assert.deepEqual(describeCalls([], [], []), []);
+});
+
+test("the user's note on where things are kept is checked and reaches the prompts", () => {
+  assert.equal(parseMayor({ sources: "  Mail is in Gmail.  " }, "e").sources, "Mail is in Gmail.");
+  assert.equal(parseMayor({ sources: "   " }, "e").sources, undefined);
+  assert.throws(() => parseMayor({ sources: "x".repeat(SOURCES_LIMIT + 1) }, "e"), /sources/);
+  assert.throws(() => parseMayor({ sources: 5 }, "e"), /sources/);
+  assert.match(sourcesNote({ sources: "Mail is in Gmail." }), /Mail is in Gmail\.$/);
+  assert.equal(sourcesNote({}), "");
+});
+
+test("the clerk reports what its tools answered only when there is somewhere to report it", () => {
+  const settings = (args: string[]): { hooks: Record<string, unknown[]> } => JSON.parse(args[args.indexOf("--settings") + 1]!);
+  assert.deepEqual(Object.keys(settings(clerkArgs({ model: "m", gateUrl: "http://127.0.0.1:1/gate", system: "s" })).hooks), ["PreToolUse"]);
+  const told = settings(clerkArgs({ model: "m", gateUrl: "http://127.0.0.1:1/gate", heardUrl: "http://127.0.0.1:1/heard", system: "s" })).hooks;
+  assert.deepEqual(Object.keys(told), ["PreToolUse", "PostToolUse", "PostToolUseFailure"]);
+  assert.match(JSON.stringify(told.PostToolUseFailure), /127\.0\.0\.1:1\/heard/);
 });

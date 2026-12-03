@@ -41,7 +41,7 @@ import { randomUUID } from "node:crypto";
 import { ASK_KEEP_MS, Asks } from "./asks.ts";
 import { KEY_HEADER, keyMatches, loadKey } from "./pageKey.ts";
 
-const HUB_VERSION = "0.1.0";
+const HUB_VERSION = "1.1.0";
 const HOST = "127.0.0.1"; // local only: the hub carries agent activity
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const REGISTRY_POLL_MS = 3000;
@@ -396,6 +396,8 @@ function syncResidents(environment: Environment, announce: boolean): void {
       toolsUrl: residentUrl(environment),
       gateUrl: residentUrl(environment, "/gate"),
       taskGateUrl: residentUrl(environment, "/task-gate"),
+      heardUrl: residentUrl(environment, "/heard"),
+      taskHeardUrl: residentUrl(environment, "/task-heard"),
       notify: (title, body) => showNotification({ title: `The Mayor: ${title}`, body: `${body} · ${environment.name}` }),
       journalDir: journalDir(environment.configDir),
       recentRecord: (who) =>
@@ -1208,7 +1210,7 @@ function route(req: IncomingMessage, res: ServerResponse): void {
   }
   const message = path?.match(/^\/agents\/([^/]+)\/messages$/);
   if (message && req.method === "POST") return receiveMessage(req, res, decodeURIComponent(message[1]!));
-  const residentMcp = path?.match(/^\/mcp-resident\/([a-z0-9-]+)\/([a-f0-9-]+)(\/gate|\/task-gate|\/messenger|\/messenger-gate|\/messenger-heard|\/discover-gate|\/discovered)?$/);
+  const residentMcp = path?.match(/^\/mcp-resident\/([a-z0-9-]+)\/([a-f0-9-]+)(\/gate|\/task-gate|\/heard|\/task-heard|\/messenger|\/messenger-gate|\/messenger-heard|\/discover-gate|\/discovered)?$/);
   if (residentMcp) {
     if (residentMcp[3]?.startsWith("/discover")) {
       // The tool-finding session: its gate lets tool search through and nothing else, and its searches' results are kept.
@@ -1263,6 +1265,23 @@ function route(req: IncomingMessage, res: ServerResponse): void {
     }
     const tools = mayorTools.get(residentMcp[1]!);
     if (req.headers.origin !== undefined || residentMcp[2] !== residentSecret || !tools) return deny(res);
+    if (residentMcp[3] === "/heard" || residentMcp[3] === "/task-heard") {
+      // What a connector tool answered the clerk or a task's run: only how the call ended is kept.
+      let body = "";
+      req.on("data", (chunk: Buffer) => {
+        body += chunk.toString("utf8");
+        if (body.length > 4_000_000) req.destroy();
+      });
+      req.on("end", () => {
+        try {
+          mayors.get(residentMcp[1]!)?.heard(JSON.parse(body) as Record<string, unknown>, residentMcp[3] === "/task-heard");
+        } catch {
+          // unreadable: nothing learned
+        }
+        res.writeHead(200, { "content-type": "application/json" }).end("{}");
+      });
+      return;
+    }
     if (residentMcp[3] !== undefined) {
       // The clerk's gate: Claude Code's pre-tool hook posts each call here and acts on the answer.
       let body = "";

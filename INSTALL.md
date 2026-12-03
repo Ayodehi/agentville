@@ -122,7 +122,9 @@ Open **Settings** in the village's header.
 - **Mayor** tab: switch him on, choose his models, and decide whether he may
   read your outside sources. If he may, the panel lists every connector tool it
   found and what the read-only rule decided about each; you can block a tool,
-  allow one, or switch a whole connector off.
+  allow one, or switch a whole connector off. "Where your things are kept"
+  takes a line in your own words, such as "Mail is in Gmail, chat is in
+  Slack", so he reads the right connector.
 - **Tasks** tab: the Mayor's scheduled tasks. Ask him for one in the village;
   switch, retime, run or delete them here.
 - **Messenger** tab: switch him on and choose his connections. Other people and

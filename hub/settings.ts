@@ -26,7 +26,7 @@ export interface Overrides {
 export const settingsFile = (configDir: string): string => join(configDir, "agentville", "settings.json");
 
 /** What the panel may change about the Mayor. Extra tools by exact name stay a matter for the file. */
-const MAYOR_KEYS = new Set(["enabled", "triageModel", "model", "connectors", "allowRead", "denyRead", "offConnectors", "longWaitMinutes", "tasksEnabled", "taskModel"]);
+const MAYOR_KEYS = new Set(["enabled", "triageModel", "model", "connectors", "allowRead", "denyRead", "offConnectors", "sources", "longWaitMinutes", "tasksEnabled", "taskModel"]);
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Keep only what a settings file may hold, or throw saying what is wrong. */

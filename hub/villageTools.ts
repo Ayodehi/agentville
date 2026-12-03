@@ -66,7 +66,7 @@ const reply = (text: string, isError = false): { content: Array<{ type: "text"; 
 });
 
 function build(environment: string, agents: () => Iterable<Agent>, hasMayor: boolean): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: "0.1.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: SERVER_NAME, version: "1.1.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
     "village_say",

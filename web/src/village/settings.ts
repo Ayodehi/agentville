@@ -26,7 +26,7 @@ type TaskRow = NonNullable<AgentDetails["tasks"]>[number];
 interface View {
   environment: { id: string; name: string; folder: string };
   log: boolean;
-  mayor: { enabled: boolean; triageModel: string; model: string; connectors: boolean; longWaitMinutes: number; tasksEnabled: boolean; taskModel: string };
+  mayor: { enabled: boolean; triageModel: string; model: string; connectors: boolean; sources?: string; longWaitMinutes: number; tasksEnabled: boolean; taskModel: string };
   tasks: TaskRow[];
   messenger: { enabled: boolean; model: string; connections: { slack: { enabled: boolean; others: boolean }; teams: { enabled: boolean } }; slackSelf: string | null };
   tools: { at: number | null; total: number | null; found: number; refreshing: boolean; connectors: Connector[] };
@@ -229,6 +229,7 @@ export class SettingsPanel {
       this.toggleRow("Read outside sources", "His clerk may read this environment's connectors. It can never send, create or change anything.", mayor.connectors, (on) => void this.send({ patch: { mayor: { connectors: on } } })),
     );
     if (!mayor.connectors) return;
+    body.append(this.textRow("Where your things are kept (e.g. “Mail is in Gmail, chat is in Slack”)", mayor.sources ?? "", (value) => void this.send({ patch: { mayor: { sources: value } } })));
 
     const tools = view.tools;
     const head = el("div", "section-head");
