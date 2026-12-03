@@ -74,6 +74,13 @@ Notable changes to Agentville. The format follows
   the `PATH` (or at `AGENTVILLE_CHROME`). If the notifier is not installed the
   hub says so once instead of on every wait. CI also runs on Ubuntu.
 
+- LAN view: the village on another screen. `AGENTVILLE_LAN=1 npm start`
+  listens on the network as well, and `npm run view` prints a link for a
+  phone or a second computer. That screen can watch but never answer,
+  approve, type or change anything: requests from another machine are held
+  to a list of reads and need a view key that is separate from the pairing
+  key. Off unless switched on; the hub stays on `127.0.0.1` otherwise.
+
 ### Fixed
 
 - Restarting the hub lost what it had been told only once. A villager that

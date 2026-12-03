@@ -27,7 +27,8 @@ Of particular interest:
 
 - **The hub is reachable only from your own machine, and you are its only
   user.** It listens on `127.0.0.1` and has no login. Do not put it behind a
-  reverse proxy, forward its port publicly, or bind it to a network interface.
+  reverse proxy, forward its port publicly, or bind it to a network interface
+  other than through LAN view (below).
   Anyone who can load the page can watch your sessions' activity, and that
   includes another account logged in to the same computer: do not run it on a
   shared machine. Answering and approving need the pairing key (below).
@@ -49,6 +50,20 @@ outright, reads included. The page server hands out only the page's own
 source, never other files in the project folder. The residents' own tool
 endpoints are served at an address containing a secret that changes each time
 the hub starts, and refuse browsers altogether.
+
+**Other screens only watch.** With `AGENTVILLE_LAN=1` the hub also listens on
+the network. A request that does not come from this machine is held to a short
+list of reads (the page, the village's state, a villager's details, its
+conversation and its day) and needs the view key, a separate key from the
+pairing key. Everything else is refused, including every request that
+answers, approves, sends, renames or changes a setting, the hook endpoints,
+the tool servers and the Settings panel, whatever key it carries: the pairing
+key is never accepted from another machine. The view key reaches a screen in
+the link `npm run view` prints and is kept there as a cookie the page's
+scripts cannot read and other sites' pages cannot send. The machine must be
+addressed by one of its own addresses, or a name you listed, so a page using
+DNS rebinding is refused. Without `AGENTVILLE_LAN=1` none of this applies and
+the hub listens on `127.0.0.1` only.
 
 **Approvals name what they approve.** Keeping the Mayor's notes or confirming
 your Slack account sends back what the page showed you, and is refused if that
@@ -191,6 +206,12 @@ login only.
   `data/village.json`, readable only by you, holds each villager's folder,
   state, what it left running, and the start of what it was last asked. An
   environment with its record switched off has those words left out.
+- **LAN view is plain HTTP.** Anyone on the same network can read what the
+  hub sends to another screen, including the view key on its way to that
+  screen, and with it watch too. What they see is what an unpaired browser
+  sees: prompts, commands and files a session asks about, and what it says.
+  They still cannot answer or change anything. Use it only on a network you
+  trust; `npm run view -- --new` replaces a key that may have leaked.
 - **The optional debug log** (`AGENTVILLE_LOG_EVENTS=1`) writes your prompts
   and tool input to `data/events.jsonl` in plain text.
 

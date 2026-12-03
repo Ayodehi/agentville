@@ -210,6 +210,30 @@ Remember the hub is local only: keep it on the machine your Claude Code
 sessions run on, and see [SECURITY.md](SECURITY.md) before running it on a
 machine other people log in to.
 
+## 7. Optional: the village on another screen
+
+A phone, a tablet or a second computer on the same network can watch the
+village. It can only watch: it cannot answer, approve, type to a session or
+change a setting, whatever it sends.
+
+```sh
+AGENTVILLE_LAN=1 npm start      # listen on the network as well as on this machine
+npm run view                    # in a second terminal: prints the link for the other screen
+```
+
+Open the link on the other screen. It carries a view key (kept in
+`data/view-key`), which is not the pairing key; the hub swaps it for a cookie
+and takes it out of the address bar. If you reach this machine by name rather
+than by address, list the names: `AGENTVILLE_LAN_NAMES=my-mac.local`.
+
+Anyone who has the link can see what you can see in an unpaired browser: your
+sessions' prompts, the commands and files they ask about, and what they say.
+The connection is plain HTTP, so someone else on the same network could read it
+in transit too. Use it on a network you trust, never on public Wi-Fi, and never
+forward the port. `npm run view -- --new` makes a new key (restart the hub
+afterwards); screens that had the old link can no longer watch. Without
+`AGENTVILLE_LAN=1` the hub listens on `127.0.0.1` only, as before.
+
 ## Settings you can pass in the environment
 
 | Variable | Does |
@@ -218,6 +242,8 @@ machine other people log in to.
 | `AGENTVILLE_NOTIFY=0` | No desktop notifications. |
 | `AGENTVILLE_CHROME` | Path to Chrome or Chromium for `npm run shot`, if it is not found by itself. |
 | `AGENTVILLE_LOG_EVENTS=1` | Write raw hook events to `data/events.jsonl` for debugging. They contain your prompts and tool input. |
+| `AGENTVILLE_LAN=1` | Listen on the network too, so other screens can watch with the link `npm run view` prints. See step 7. |
+| `AGENTVILLE_LAN_NAMES` | Comma-separated names other screens may use for this machine (`my-mac.local`). Its addresses are always accepted. |
 
 ## Where your data is kept
 
@@ -225,7 +251,7 @@ Everything stays on your machine.
 
 | What | Where |
 |---|---|
-| Names you give villagers, the pairing key, optional debug log | `data/` in this folder (git-ignored) |
+| Names you give villagers, the pairing key, the view key, optional debug log | `data/` in this folder (git-ignored) |
 | The village record, settings, project names, tool list | `<config dir>/agentville/` |
 | The Mayor's notes and conversation | `<config dir>/agentville/mayor/` |
 | The Mayor's briefing, tasks, and notes waiting for you | `<config dir>/agentville/mayor-kept/` (a folder he cannot read) |
