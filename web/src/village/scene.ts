@@ -3,7 +3,7 @@
 import * as Phaser from "phaser";
 import { CELL_H, CELL_W, type CharacterManifest } from "../../../shared/characters.ts";
 import { addAmbient } from "./ambient.ts";
-import { pinchStep, type Touches } from "./pinch.ts";
+import { isDoubleTap, pinchStep, type Tap, type Touches } from "./pinch.ts";
 import { createPlaceholderMap, MAP_TEXTURE } from "./placeholderMap.ts";
 import { Residents, characterTexture } from "./residents.ts";
 import { BUILDINGS, MAP_IMAGE, WORLD, doorOf } from "./villageData.ts";
@@ -33,6 +33,10 @@ export class VillageScene extends Phaser.Scene {
   private hovered: string | null = null;
   /** Where two fingers were at the last step of a pinch; null when there is no pinch. */
   private pinching: Touches | null = null;
+  /** True when a finger dropped out of the pinch: the next two-finger step starts afresh rather than from where they were. */
+  private pinchStale = false;
+  /** The last tap on a touch screen, to tell a double tap. */
+  private lastTap: Tap | null = null;
   /** The world point in the middle of the view at the last frame, kept through a change of window size. */
   private centre = { x: 0, y: 0 };
   private keys?: Record<"up" | "down" | "left" | "right" | "w" | "a" | "s" | "d", Phaser.Input.Keyboard.Key>;
@@ -160,9 +164,22 @@ export class VillageScene extends Phaser.Scene {
       // Lifting the fingers after a pinch is not a tap.
       if (this.pinching !== null) {
         if (!this.input.pointer1.isDown && !this.input.pointer2?.isDown) this.pinching = null;
+        this.pinchStale = true;
         return;
       }
       if (Math.hypot(pointer.upX - pointer.downX, pointer.upY - pointer.downY) > 5) return;
+      // Double tap: in on that spot, or back out to the whole village when already well in.
+      if (pointer.wasTouch) {
+        const tap = { at: pointer.upTime, x: pointer.upX, y: pointer.upY };
+        if (isDoubleTap(this.lastTap, tap)) {
+          this.lastTap = null;
+          this.following = null;
+          if (camera.zoom >= this.minZoom * 2.5) this.fitToScreen(true);
+          else this.zoomAt(tap.x, tap.y, camera.zoom * 2);
+          return;
+        }
+        this.lastTap = tap;
+      }
       const at = camera.getWorldPoint(pointer.upX, pointer.upY);
       const picked = this.residents?.pick(at.x, at.y) ?? null;
       // With no hover on a touch screen, tapping a building shows its name.
@@ -177,16 +194,18 @@ export class VillageScene extends Phaser.Scene {
       const b = this.input.pointer2;
       if (a?.isDown && b?.isDown) {
         const now = { ax: a.x, ay: a.y, bx: b.x, by: b.y };
-        if (this.pinching) {
+        if (this.pinching && !this.pinchStale) {
           const step = pinchStep(this.pinching, now, camera.zoom);
           this.zoomAt(step.focusX, step.focusY, step.zoom);
           camera.scrollX -= step.panX / camera.zoom;
           camera.scrollY -= step.panY / camera.zoom;
         }
         this.pinching = now;
+        this.pinchStale = false;
         this.following = null;
         return;
       }
+      if (this.pinching !== null) this.pinchStale = true;
       // The finger left on the glass after a pinch does not drag until it is lifted too.
       if (!pointer.isDown || this.pinching !== null) return;
       if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) > 5) this.following = null;
@@ -268,6 +287,19 @@ export class VillageScene extends Phaser.Scene {
   view(): { x: number; y: number; zoom: number; minZoom: number } {
     const camera = this.cameras.main;
     return { x: camera.midPoint.x, y: camera.midPoint.y, zoom: camera.zoom, minZoom: this.minZoom };
+  }
+
+  /** Zoom in (above 1) or out about the middle of the view, for the on-screen buttons. */
+  zoomBy(factor: number): void {
+    const camera = this.cameras.main;
+    this.following = null;
+    this.zoomAt(camera.width / 2, camera.height / 2, camera.zoom * factor);
+  }
+
+  /** Stop following anyone and show the whole village, as the 0 key does. */
+  overview(): void {
+    this.following = null;
+    this.fitToScreen(true);
   }
 
   /** Ease the camera over to a resident and keep it in view as it walks; null lets go. */

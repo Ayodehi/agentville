@@ -25,8 +25,9 @@ const spread = (t: Touches): number => Math.hypot(t.bx - t.ax, t.by - t.ay);
 export function pinchStep(before: Touches, after: Touches, zoom: number): PinchStep {
   const from = spread(before);
   const to = spread(after);
-  // Fingers on top of each other say nothing about zoom.
-  const ratio = from < 1 || to < 1 ? 1 : to / from;
+  // Fingers on top of each other say nothing about zoom. One step never more than
+  // doubles or halves it: cheap touch panels can report a finger far from where it is.
+  const ratio = from < 1 || to < 1 ? 1 : Math.min(Math.max(to / from, 0.5), 2);
   return {
     zoom: zoom * ratio,
     focusX: (before.ax + before.bx) / 2,
@@ -34,4 +35,15 @@ export function pinchStep(before: Touches, after: Touches, zoom: number): PinchS
     panX: (after.ax + after.bx) / 2 - (before.ax + before.bx) / 2,
     panY: (after.ay + after.by) / 2 - (before.ay + before.by) / 2,
   };
+}
+
+export interface Tap {
+  at: number;
+  x: number;
+  y: number;
+}
+
+/** Whether a tap is the second of a double tap: soon after the first, and close to it. */
+export function isDoubleTap(first: Tap | null, second: Tap): boolean {
+  return first !== null && second.at - first.at <= 350 && Math.hypot(second.x - first.x, second.y - first.y) <= 40;
 }

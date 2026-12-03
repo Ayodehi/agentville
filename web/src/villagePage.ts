@@ -322,6 +322,14 @@ waitingEl.addEventListener("click", () => {
 });
 document.getElementById("back")!.addEventListener("click", () => select(null, false));
 
+// On touch screens: zoom buttons, since a pinch on a cheap panel can stutter.
+document.getElementById("zoom")!.addEventListener("click", (event) => {
+  const which = (event.target as HTMLElement).closest("button")?.dataset.zoom;
+  if (which === "in") scene()?.zoomBy(1.4);
+  else if (which === "out") scene()?.zoomBy(1 / 1.4);
+  else if (which === "fit") scene()?.overview();
+});
+
 window.setInterval(() => {
   if (selected) void loadDetails();
   else render(); // keeps "here for" and the tab title fresh

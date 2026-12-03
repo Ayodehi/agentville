@@ -402,6 +402,21 @@
         .member .who strong { font-size: 0.95rem; }
         .member .who span { font-size: 0.82rem; }
       }
+      /*
+       * Touch screens of any size (a phone, a tablet, a touch photo frame): buttons
+       * to zoom, since pinching is unreliable on cheap panels, and no keyboard help.
+       */
+      #zoom { display: none; }
+      @media (pointer: coarse) {
+        #hint { display: none; }
+        #zoom { position: fixed; z-index: 2; left: max(0.6rem, env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 0.5rem; }
+        #zoom button { min-width: 52px; min-height: 52px; padding: 0 0.6rem; border: 2px solid var(--gold); border-radius: 10px; background: rgba(20, 18, 31, 0.82); color: var(--gold); font: inherit; font-size: 1.4rem; font-weight: bold; cursor: pointer; touch-action: manipulation; }
+        #zoom button[data-zoom="fit"] { font-size: 0.95rem; }
+      }
+      @media (pointer: coarse) and (max-width: 559px) {
+        #zoom { top: calc(var(--top) + 0.5rem); transform: none; flex-direction: row; }
+        #zoom button { min-width: 44px; min-height: 44px; font-size: 1.15rem; }
+      }
     </style>
   </head>
   <body>
@@ -440,6 +455,11 @@
       <p class="actions"><a href="/?demo=12&amp;busy">See a demo village</a><button id="empty-close" type="button">Hide</button></p>
     </div>
     <div id="panels"></div>
+    <div id="zoom" aria-label="Zoom">
+      <button type="button" data-zoom="in" title="Zoom in">+</button>
+      <button type="button" data-zoom="out" title="Zoom out">&minus;</button>
+      <button type="button" data-zoom="fit" title="The whole village">Fit</button>
+    </div>
     <button id="hint" class="note" type="button" title="Hide the help (H)"><span class="keys">Click a resident · Tab next · Esc close · P party · H help · M sound · drag to pan · scroll to zoom · 0 resets · L names · G walkable ground</span><span class="folded-label">? Help</span></button>
     <div id="placeholder" class="note">Placeholder art</div>
     <script type="module" src="/src/villagePage.ts"></script>
