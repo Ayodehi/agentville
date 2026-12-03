@@ -55,6 +55,10 @@ Notable changes to Agentville. The format follows
     passes.
   - Where he keeps watch, a villager failing three times in five minutes
     becomes an issue for him instead of a note to the Mayor.
+- Linux support. Desktop notifications use `notify-send`, `npm run pair` opens
+  the browser with `xdg-open`, and `npm run shot` finds Chrome or Chromium on
+  the `PATH` (or at `AGENTVILLE_CHROME`). If the notifier is not installed the
+  hub says so once instead of on every wait. CI also runs on Ubuntu.
 
 ### Fixed
 
@@ -78,6 +82,9 @@ Notable changes to Agentville. The format follows
   town crier instead of what was asked, and never became the villager's task.
   Complete tagged blocks at the start are now skipped; a prompt that is only
   such blocks reads as before.
+
+- `npm run pair` no longer prints the pairing key when the browser opener runs
+  but fails (Node's error message repeated the whole command line).
 
 ## [1.1.0] - 2026-12-02
 
