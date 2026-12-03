@@ -157,7 +157,11 @@ const asks: AskView[] = [];
 const unpairedEl = document.getElementById("unpaired")!;
 unpairedEl.title = UNPAIRED;
 if (!ON_THIS_MACHINE) unpairedEl.textContent = "View only";
-if (!demo) void isPaired().then((paired) => (unpairedEl.hidden = paired !== false));
+// Another screen can never answer, so it is not offered anything that answers or acts.
+document.body.classList.toggle("watch-only", !ON_THIS_MACHINE);
+// Another screen is never paired, so it does not ask.
+if (!ON_THIS_MACHINE) unpairedEl.hidden = false;
+else if (!demo) void isPaired().then((paired) => (unpairedEl.hidden = paired !== false));
 
 /** Send what the user typed to an agent. Resolves to a problem to show, or null. */
 async function sendMessage(agentId: string, text: string): Promise<string | null> {
