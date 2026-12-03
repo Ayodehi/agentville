@@ -7,6 +7,18 @@ Notable changes to Agentville. The format follows
 
 ### Added
 
+- The Mayor as project manager, off until switched on in Settings ("Offer to
+  manage villagers"). When a villager stops between the steps of its task only
+  to ask whether to go on, he offers to manage it. Accept in the villager's
+  status window and he tells it to continue each time, with fixed wording,
+  until the work is done. A real question, a step that reaches outside or
+  cannot be undone, or finished work comes back to you as a notice; a stuck
+  villager also becomes an issue for the Tinkerer. You can start or stop it by
+  hand, and it stops by itself after 25 messages.
+- `npm run manage -- on|off|status`: adds to (or removes from) an
+  environment's `CLAUDE.md` the paragraph that lets a managed session take the
+  Mayor's "continue" as yours. Without it Claude Code treats his message as
+  automated and the session waits for you. Settings shows whether it is there.
 - The Tinkerer, a third permanent resident and the village's issue desk. Off
   until switched on in Settings, per environment.
   - Issues reach him from you (tell him in the village), from a villager (a

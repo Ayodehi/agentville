@@ -105,6 +105,8 @@ export class Panels {
     private onAnswer: (askId: string, reply: unknown) => Promise<string | null> = async () => null,
     /** Close, reopen, remove or hand the Tinkerer one of his issues. */
     private onIssue: (agentId: string, issueId: string, action: "resolve" | "reopen" | "remove" | "investigate") => void = () => {},
+    /** Answer the Mayor's offer to manage a villager, or start or stop his managing of it. */
+    private onManage: (agentId: string, action: "accept" | "decline" | "stop") => void = () => {},
   ) {
     this.status.hidden = this.dialogue.hidden = true;
     this.input.type = "text";
@@ -282,6 +284,7 @@ export class Panels {
       ...(messenger && details?.confirmIdentity ? [this.identity(agent, details.confirmIdentity)] : []),
       ...(messenger ? (details?.outbox ?? []).map((draft) => this.outgoing(agent, draft)) : []),
       ...(messenger ? this.messengerSections(details) : []),
+      ...(details?.manage ? this.manageSection(agent, details.manage) : []),
       ...(tinker ? this.issueSections(agent, details?.issues ?? []) : []),
       ...(agent.kind === "resident" && !messenger && !tinker ? [el("h3", "", "Briefing"), marked("briefing", details?.briefing || "Nothing to report yet. Ask me about any villager.")] : []),
       ...(agent.kind === "resident" && details?.proposedNotes !== undefined ? [this.proposal(agent, details.proposedNotes)] : []),
@@ -412,6 +415,37 @@ export class Panels {
       buttons,
     );
     return box;
+  }
+
+  /** The Mayor's managing of this villager: his offer, how it is going, or a way to start it. */
+  private manageSection(agent: Agent, manage: NonNullable<AgentDetails["manage"]>): HTMLElement[] {
+    const choice = (label: string, action: "accept" | "decline" | "stop"): HTMLButtonElement => {
+      const button = el("button", "", label);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        button.disabled = true;
+        this.onManage(agent.id, action);
+      });
+      return button;
+    };
+    const card = el("div", `manage is-${manage.state}`);
+    const buttons = el("div", "choices");
+    const name = displayName(agent);
+    if (manage.state === "offered") {
+      card.append(
+        el("strong", "", `Shall the Mayor manage ${name}?`),
+        el("p", "", `${name} is working through its task in steps and stopping to ask whether to go on. If you say yes, the Mayor tells it to continue each time, until the work is finished. That is your approval for this piece of work, and nothing more: a real question, or a step that reaches outside or cannot be undone, still comes to you.`),
+      );
+      buttons.append(choice("Yes, keep it going", "accept"), choice("No", "decline"));
+    } else if (manage.state === "managing") {
+      card.append(el("strong", "", "Managed by the Mayor"), el("p", "", manage.note ? `Waiting for you: ${name} ${manage.note}.` : `He tells ${name} to continue when it stops between steps. Told ${manage.nudges} time${manage.nudges === 1 ? "" : "s"} so far.`));
+      buttons.append(choice("Stop managing", "stop"));
+    } else {
+      // Not managed: a quiet way to start it by hand.
+      buttons.append(choice("Have the Mayor keep this going", "accept"));
+    }
+    card.append(buttons);
+    return [card];
   }
 
   /** The Tinkerer's issues: what is unresolved, opened out, and what was resolved lately, in a line each. */

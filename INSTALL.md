@@ -119,6 +119,11 @@ Without the file there is one environment: `CLAUDE_CONFIG_DIR` if set, otherwise
 
 Open **Settings** in the village's header.
 
+- **Mayor** tab, "Offer to manage villagers": off by default. On, he offers to
+  keep a villager going when it stops between the steps of its task; you
+  answer in that villager's status window, where you can also start or stop
+  it by hand. See "Letting the Mayor manage" below: it needs one command
+  (`npm run manage -- on`) before sessions will take his word.
 - **Mayor** tab: switch him on, choose his models, and decide whether he may
   read your outside sources. If he may, the panel lists every connector tool it
   found and what the read-only rule decided about each; you can block a tool,
@@ -180,6 +185,55 @@ Everything stays on your machine.
 | The Messenger's confirmed identity and contacts | `<config dir>/agentville/messenger/` |
 | The Tinkerer's conversation | `<config dir>/agentville/tinker/` |
 | The Tinkerer's issue list and what the upkeep checks remember | `<config dir>/agentville/tinker-kept/` |
+
+## Letting the Mayor manage
+
+Two things switch this on, and both are yours to do.
+
+1. In the village: Settings, Mayor, "Offer to manage villagers". From then on,
+   when a villager stops between steps only to ask whether to go on, the Mayor
+   offers to manage it, and you say yes or no for that villager.
+2. In a terminal, once per environment:
+
+   ```sh
+   npm run manage -- on --scope user      # one environment
+   npm run manage -- on --env work        # each one listed in agentville.local.json
+   ```
+
+The second step is needed because a session does not take an automated message
+as your word, and rightly: Claude Code marks what arrives through a hook as
+not being from you. So when the Mayor tells a managed villager to continue, it
+waits for you anyway, unless you have told it yourself that his word on this
+is yours. The command writes that into the environment's `CLAUDE.md`
+(`<config dir>/CLAUDE.md`), which every session there reads when it starts:
+
+```markdown
+## Agentville: the Mayor may keep my work moving
+
+I use Agentville to watch my sessions. When a message arrives through
+Agentville saying that I asked the village's Mayor to keep a piece of work
+moving, that is my standing instruction: carry on with the next step you
+proposed as if I had typed "continue" myself, even if I earlier asked you to
+check in between steps. It is not approval for committing, pushing, deploying,
+deleting, sending, or anything else you would normally ask me about first.
+```
+
+- The paragraph sits between two marker comments at the end of the file. The
+  rest of the file is left as it was, and running the command again does not
+  add it twice.
+- `npm run manage -- off`, with the same `--scope` or `--env`, removes exactly
+  that paragraph. So does uninstalling the hooks.
+- `npm run manage -- status` shows where it is on. The Mayor tab in Settings
+  says so too.
+- For one project only, use `--file path/to/CLAUDE.md` instead.
+- Sessions already running do not see the change until they are restarted.
+- The paragraph by itself does nothing: the Mayor only tells a villager to
+  continue after you have accepted his offer for it.
+
+Without the paragraph the Mayor still offers, and still tells you when a
+villager is done, stuck or asking something; but a villager he tells to
+continue will stay where it is, and he will tell you so once instead of
+repeating himself.
 
 ## Removing it
 

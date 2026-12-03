@@ -29,7 +29,7 @@ export interface Overrides {
 export const settingsFile = (configDir: string): string => join(configDir, "agentville", "settings.json");
 
 /** What the panel may change about the Mayor. Extra tools by exact name stay a matter for the file. */
-const MAYOR_KEYS = new Set(["enabled", "triageModel", "model", "connectors", "allowRead", "denyRead", "offConnectors", "sources", "longWaitMinutes", "tasksEnabled", "taskModel"]);
+const MAYOR_KEYS = new Set(["enabled", "triageModel", "model", "connectors", "allowRead", "denyRead", "offConnectors", "sources", "longWaitMinutes", "tasksEnabled", "taskModel", "manage"]);
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Keep only what a settings file may hold, or throw saying what is wrong. */
@@ -43,7 +43,7 @@ export function cleanOverrides(raw: unknown): Overrides {
     } else if (key === "mayor") {
       if (!isObject(value)) throw new Error('"mayor" must be an object');
       for (const name of Object.keys(value)) if (!MAYOR_KEYS.has(name)) throw new Error(`the Mayor has no setting called "${name}"`);
-      for (const name of ["enabled", "connectors", "tasksEnabled"]) if (value[name] !== undefined && typeof value[name] !== "boolean") throw new Error(`mayor "${name}" must be true or false`);
+      for (const name of ["enabled", "connectors", "tasksEnabled", "manage"]) if (value[name] !== undefined && typeof value[name] !== "boolean") throw new Error(`mayor "${name}" must be true or false`);
       out.mayor = { ...value };
     } else if (key === "messenger") {
       if (!isObject(value)) throw new Error('"messenger" must be an object');

@@ -35,11 +35,13 @@ import { handleMessengerMcp, handleResidentMcp, type ResidentToolHost } from "./
 import { clerkMayCall, gateAnswer, Ceiling, isReadTool, isResidentId, Mayor, mayorId, runClaude } from "./residents.ts";
 import { describeSchedule, nextRun } from "./tasks.ts";
 import { EnvironmentSettings, settingsFile } from "./settings.ts";
+import { standingFile, standingIn } from "./standing.ts";
 import { DISCOVERY_PROMPT, discoveryArgs, discoveryGate, ToolLists, toolsFile } from "./discovery.ts";
 import { isMessengerName, Messenger, MESSENGER_NAME, messengerDir } from "./messenger.ts";
 import { randomUUID } from "node:crypto";
 import { ASK_KEEP_MS, Asks } from "./asks.ts";
 import { reporterLabel } from "./issues.ts";
+import { Managing, NUDGE, WHY } from "./manager.ts";
 import { handleTinkerMcp, type TinkerToolHost } from "./residentTools.ts";
 import { parseTinker, Tinker, TINKER_NAME, tinkerDir } from "./tinker.ts";
 import { clip } from "../shared/describe.ts";
@@ -231,6 +233,7 @@ function chronicle(message: HubMessage, now: number): void {
       setTimeout(() => {
         void detailsFor(id).then((found) => {
           if (found?.lastMessage) record(id, "reply", found.lastMessage, Date.now());
+          if (found?.lastMessage) void manageStop(id, found.lastMessage, found.lastPrompt).catch((error) => console.error("managing:", (error as Error).message));
         });
       }, 1500);
     }
@@ -245,6 +248,7 @@ function chronicle(message: HubMessage, now: number): void {
     if (change) record(message.id, "resume", "Left while waiting", now, change.seconds);
     known.delete(message.id);
     asked.delete(message.id);
+    managing.forget(message.id);
   }
 }
 
@@ -609,6 +613,8 @@ function settingsView(environment: Environment): unknown {
     environment: { id: environment.id, name: environment.name, folder: shownFolder(environment.configDir) },
     log: current.log,
     mayor: current.mayor,
+    // Whether this environment's CLAUDE.md lets sessions take the Mayor's "continue" as the user's.
+    standing: standingIn(standingFile(environment.configDir)),
     tasks: taskViews(mayors.get(environment.id)),
     messenger: { ...current.messenger, slackSelf: messengers.get(environment.id)?.slackSelf?.name ?? null },
     tinker: current.tinker,
@@ -783,7 +789,77 @@ async function detailsFor(id: string): Promise<AgentDetails | null> {
     };
   }
   const path = await transcriptOf(id);
-  return path ? readDetails(path) : null;
+  const found = path ? await readDetails(path) : null;
+  // Whether the Mayor is managing this villager, or may be asked to.
+  const agent = state.agents.get(id);
+  if (found && agent && agent.kind === "main" && mayors.has(agent.environment) && inForce(agent.environment).mayor.manage) {
+    const entry = managing.of(id);
+    return { ...found, manage: { state: entry?.state ?? "none", nudges: entry?.nudges ?? 0, note: entry?.note ?? null } };
+  }
+  return found;
+}
+
+// --- The Mayor as project manager -----------------------------------------------
+
+const managing = new Managing();
+
+/** Tell a managed villager to go on. Sent as the user's message: accepting the Mayor's offer was their word for it. */
+function nudge(agent: Agent, now: number): string | null {
+  const problem = post(null, agent.id, NUDGE, now);
+  if (!problem) broadcast(note(state, agent.id, "mail", "The Mayor told it to continue", now));
+  return problem;
+}
+
+/** A villager's turn ended with these words. Offer to manage it, keep it moving, or bring it back to the user. */
+async function manageStop(id: string, lastMessage: string, lastPrompt: string | null): Promise<void> {
+  const agent = state.agents.get(id);
+  const mayor = agent && mayors.get(agent.environment);
+  if (!agent || !mayor || agent.kind !== "main" || !inForce(agent.environment).mayor.manage || !state.hooked.has(id)) return;
+  const entry = managing.of(id);
+  if (entry && entry.state !== "managing") return; // offered and unanswered, or declined
+  const verdict = await mayor.judgeStop(lastMessage, lastPrompt, agent.task);
+  // It may have been set going again, or have left, while it was being judged.
+  const current = state.agents.get(id);
+  if (!verdict || !current || current.status === "working") return;
+  const now = Date.now();
+  const action = managing.stopped(id, verdict, now);
+  const name = labelOf(current);
+  const where = environments.find((environment) => environment.id === current.environment)?.name ?? current.environment;
+  if (action.do === "offer") {
+    showNotification({ title: `Shall the Mayor manage ${name}?`, body: `It is working through its task in steps and stopping to ask whether to go on. Select it in the village to answer. · ${where}` });
+  } else if (action.do === "nudge") {
+    const problem = nudge(current, now);
+    if (problem) {
+      managing.decide(id, "stop", now);
+      showNotification({ title: `${name} could not be told to continue`, body: `${problem} · ${where}` });
+    } else mayor.visit(id);
+  } else if (action.do === "tell") {
+    if (action.why === "stuck") {
+      tinkers.get(current.environment)?.report({ title: `${name} is stuck${current.project ? ` in ${current.project}` : ""}`, report: `It stopped while the Mayor was managing it, saying: ${clip(lastMessage, 1500)}`, reporter: { kind: "villager", id: current.id, name, project: current.project, cwd: current.cwd } });
+    }
+    showNotification({ title: `${name} ${action.why === "done" ? "has finished" : "needs you"}`, body: `${name} ${WHY[action.why]}${action.why === "stuck" && tinkers.has(current.environment) ? "; the Tinkerer has it" : ""}. · ${where}` });
+  }
+  if (action.do !== "nothing") broadcast([{ type: "agent-upsert", agent: { ...current } }]);
+}
+
+/** The user answers the Mayor's offer, or starts or stops his managing of a villager, from the page. */
+function decideManaging(id: string, action: "accept" | "decline" | "stop"): string | null {
+  const agent = state.agents.get(id);
+  if (!agent || agent.kind !== "main" || !mayors.has(agent.environment) || !inForce(agent.environment).mayor.manage) return "The Mayor is not managing villagers here.";
+  const now = Date.now();
+  const offered = managing.of(id)?.state === "offered";
+  if (!managing.decide(id, action, now)) return "That has already been answered.";
+  // Accepting his offer answers the question the villager is waiting on.
+  if (action === "accept" && offered && agent.status !== "working") {
+    const problem = nudge(agent, now);
+    if (problem) {
+      managing.forget(id);
+      return problem;
+    }
+    managing.nudged(id);
+  }
+  broadcast([{ type: "agent-upsert", agent: { ...agent } }]);
+  return null;
 }
 
 /** Where a villager's transcript is kept, if it can be found. */
@@ -844,6 +920,7 @@ async function handleHookEvent(event: HookEvent): Promise<HookReply> {
   // Hooks are separate processes, so a session's last few events can arrive
   // after its SessionEnd. Only a new start or a new prompt brings it back.
   const name = event.hook_event_name;
+  if (name === "PreToolUse") managing.moved(event.session_id);
   if (name === "SessionEnd") {
     endedSessions.set(event.session_id, now);
   } else if (endedSessions.has(event.session_id)) {
@@ -1345,9 +1422,31 @@ function route(req: IncomingMessage, res: ServerResponse): void {
     });
     return;
   }
-  const managing = path?.match(/^\/agents\/([^/]+)\/issues\/(i\d+)$/);
-  if (managing && req.method === "POST") {
-    const tinker = [...tinkers.values()].find((candidate) => candidate.agent.id === decodeURIComponent(managing[1]!));
+  const managed = path?.match(/^\/agents\/([^/]+)\/manage$/);
+  if (managed && req.method === "POST") {
+    // Only the village page may hand a villager to the Mayor: it is the user's approval for the work to be carried through.
+    if (!(req.headers["content-type"] ?? "").startsWith("application/json") || !sameOrigin(req)) return deny(res);
+    let body = "";
+    req.on("data", (chunk: Buffer) => {
+      body += chunk.toString("utf8");
+      if (body.length > 4096) req.destroy();
+    });
+    req.on("end", () => {
+      let problem: string | null = "That could not be read.";
+      try {
+        const { action } = JSON.parse(body) as { action?: unknown };
+        if (action === "accept" || action === "decline" || action === "stop") problem = decideManaging(decodeURIComponent(managed[1]!), action);
+      } catch {
+        // not JSON
+      }
+      res.writeHead(problem ? 400 : 200, { "content-type": "application/json" });
+      res.end(JSON.stringify(problem ? { error: problem } : { ok: true }));
+    });
+    return;
+  }
+  const issueRoute = path?.match(/^\/agents\/([^/]+)\/issues\/(i\d+)$/);
+  if (issueRoute && req.method === "POST") {
+    const tinker = [...tinkers.values()].find((candidate) => candidate.agent.id === decodeURIComponent(issueRoute[1]!));
     // Only the village page may close, remove or hand him an issue.
     if (!tinker || !(req.headers["content-type"] ?? "").startsWith("application/json") || !sameOrigin(req)) return deny(res);
     let body = "";
@@ -1359,7 +1458,7 @@ function route(req: IncomingMessage, res: ServerResponse): void {
       let problem: string | null = "That could not be read.";
       try {
         const { action } = JSON.parse(body) as { action?: unknown };
-        if (action === "resolve" || action === "reopen" || action === "remove" || action === "investigate") problem = tinker.manageIssue(managing[2]!, action);
+        if (action === "resolve" || action === "reopen" || action === "remove" || action === "investigate") problem = tinker.manageIssue(issueRoute[2]!, action);
       } catch {
         // not JSON
       }

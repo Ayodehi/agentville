@@ -188,6 +188,8 @@ Claude Code sessions --hooks--> Hub --WebSocket--> Village page (browser)
   - issues from the user, from villagers (`village_report_issue`) and from the hub (repeated failures, upkeep checks); kept in `tinker-kept/issues.json`
   - upkeep: hooks, connectors that stopped working (`claude mcp list`, change-based), sign-in ending (the warning Claude Code prints on a resident's run)
   - left out on purpose: a "newer release" check (the hub makes no outward calls)
+- [x] The Mayor as project manager - `hub/manager.ts`: `mayor.manage`; each main session's turn end is judged by the triage model (`judgeStop`); offer, accept on the paired page (`/agents/<id>/manage`), fixed `NUDGE` posted as the user's mail; first standing approval in the village
+- [x] The standing instruction - a session refuses hook-delivered mail as the user's word, so `npm run manage -- on` writes a marked paragraph to the environment's `CLAUDE.md` (`hub/standing.ts`, `scripts/manage.ts`); removed by `off` and by uninstalling the hooks; Settings shows whether it is there
 - [ ] Tasks: active hours, drafting from what a run finds, delivery by the Messenger; more residents; acting outside the village
 
 ## Later

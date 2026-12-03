@@ -63,11 +63,22 @@ Settings, and each runs as headless Claude Code sessions under your own login.
   let a stuck villager report it to him; he reads what happened, finds the
   cause and writes down a suggested fix. He also checks the village's own
   workings (hooks, connectors that have stopped working, the sign-in) and
-  takes over when a villager keeps failing. He never changes anything: a fix
+  takes over when a villager keeps failing, or when one the Mayor is managing
+  gets stuck. He never changes anything: a fix
   for a villager is a draft you send.
 
+The Mayor can also act as **project manager**, if you switch that on. When a
+villager is working through a feature in steps and keeps stopping to ask
+"shall I continue?", he offers to manage it. Say yes for that villager and he
+tells it to continue each time, until the work is done. Real questions, steps
+that reach outside or cannot be undone, problems, and "finished, what next?"
+still come to you. Sessions take his word only after you run
+`npm run manage -- on`, which adds a short paragraph saying so to your
+`CLAUDE.md` ([INSTALL.md](INSTALL.md#letting-the-mayor-manage) explains why).
+
 Nothing a resident does reaches another person or another agent without your
-approval in the page. [SECURITY.md](SECURITY.md) describes how that is enforced
+approval in the page. Managing is the one standing approval: you give it per
+villager, for one piece of work, and what is sent is fixed wording. [SECURITY.md](SECURITY.md) describes how that is enforced
 and where its limits are.
 
 ## Quick start

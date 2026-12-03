@@ -88,6 +88,40 @@ drafts or changes anything, including the Mayor's own tools for doing so.
 **Messages to other agents.** The Mayor can only draft. A draft is sent, as
 your message, when you press Send on it.
 
+**Managing a villager** is the one exception, and it is off unless you switch
+it on. Accepting the Mayor's offer for a villager (only the paired page can)
+is a standing approval for that session: each time it stops between steps, the
+hub sends it a message telling it to continue, as your message, without asking
+you again. The limits:
+
+- What is sent is fixed wording in `hub/manager.ts`. No model writes it. It
+  tells the villager that it is automatic and is not approval for committing,
+  pushing, deploying, deleting, sending or anything else it would normally ask
+  about.
+- A small model with no tools reads the villager's last message and chooses
+  one of five words (between steps, a question, done, stuck, unclear) and
+  whether the next step is risky. Only "between steps, not risky" sends the
+  message. Anything unreadable counts as unclear and risky.
+- That judgement can be wrong, and a villager's last message can be shaped by
+  what it read. The worst outcome is one "continue" too many, to a session
+  that still has its own permission prompts: the Mayor cannot answer those.
+  The villager's own permission mode is what bounds it; a session you run
+  with prompts switched off has no such bound.
+- A session only acts on the message if your own `CLAUDE.md` says the Mayor's
+  word on this is yours. `npm run manage -- on` writes that paragraph, and it
+  is the one thing Agentville ever writes to a `CLAUDE.md`: it runs only when
+  you run it, changes nothing else in the file, and `off` removes it. The
+  hub never writes it. That paragraph is a standing
+  instruction to every session that reads it, so anything able to deliver
+  hook mail as Agentville on your machine could use it to say "continue".
+  A villager that does not act is told once, not repeatedly.
+- At most 25 messages per engagement, then it stops and tells you. Managing
+  ends when the work is judged done, when you press Stop, when the session
+  ends, and when the hub restarts.
+- The villager's last message and your last prompt to it are sent to the model
+  provider to be judged, wherever managing is switched on, for every villager
+  whose turn ends (this is how he knows when to offer).
+
 **The Tinkerer** reads more than the other residents and can do less. He may
 read, and only read, the village record, Agentville's own folder, and the
 folder of a session that has an unresolved issue (at most eight at a time;
