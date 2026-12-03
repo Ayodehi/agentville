@@ -18,6 +18,9 @@ piece lives in the code.
   waits for the user, and be delivered by the Messenger.
 - **The Tinkerer: more checks.** Sessions left running on old hooks after an
   update, and a villager's issue closing itself when its failures stop.
+- **Managing: more.** Show which villagers are managed in the party list;
+  manage by default for projects you name; let the Mayor hand a finished
+  villager its next piece of work from a list you keep.
 - **Limits in Settings.** The residents' hourly ceilings are constants in the
   code.
 

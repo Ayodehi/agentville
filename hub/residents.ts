@@ -9,6 +9,7 @@
 // folder and the journal. Everything it may do to the village goes through
 // the tools in residentTools.ts.
 
+import { JUDGE_ROLE, judgePrompt, readStopVerdict, type StopVerdict } from "./manager.ts";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -44,6 +45,8 @@ export interface MayorConfig {
   longWaitMinutes: number;
   /** Whether his scheduled tasks run. Switched off, they are kept but none starts. */
   tasksEnabled: boolean;
+  /** Offer to keep a villager moving through a feature, and do so once the user accepts. Off unless switched on. */
+  manage?: boolean;
   /** The model that carries out a scheduled task. */
   taskModel: string;
 }
@@ -59,7 +62,8 @@ export const sourcesNote = (config: Pick<MayorConfig, "sources">): string =>
 export function parseMayor(raw: unknown, environmentId: string): MayorConfig {
   if (raw === undefined || raw === null) return { ...MAYOR_DEFAULTS };
   if (typeof raw !== "object" || Array.isArray(raw)) throw new Error(`environment "${environmentId}": "mayor" must be an object`);
-  const { enabled, triageModel, model, tools, connectors, allowRead, denyRead, offConnectors, sources, longWaitMinutes, tasksEnabled, taskModel } = raw as Record<string, unknown>;
+  const { enabled, triageModel, model, tools, connectors, allowRead, denyRead, offConnectors, sources, longWaitMinutes, tasksEnabled, taskModel, manage } = raw as Record<string, unknown>;
+  if (manage !== undefined && typeof manage !== "boolean") throw new Error(`environment "${environmentId}": mayor "manage" must be true or false`);
   if (sources !== undefined && (typeof sources !== "string" || sources.length > SOURCES_LIMIT)) throw new Error(`environment "${environmentId}": mayor "sources" must be text of at most ${SOURCES_LIMIT} characters`);
   if (tasksEnabled !== undefined && typeof tasksEnabled !== "boolean") throw new Error(`environment "${environmentId}": mayor "tasksEnabled" must be true or false`);
   if (longWaitMinutes !== undefined && (typeof longWaitMinutes !== "number" || !Number.isInteger(longWaitMinutes) || longWaitMinutes < 1 || longWaitMinutes > 120)) {
@@ -90,6 +94,7 @@ export function parseMayor(raw: unknown, environmentId: string): MayorConfig {
     ...(typeof sources === "string" && sources.trim() ? { sources: sources.trim() } : {}),
     longWaitMinutes: (longWaitMinutes as number | undefined) ?? MAYOR_DEFAULTS.longWaitMinutes,
     tasksEnabled: tasksEnabled !== false,
+    ...(manage === true ? { manage: true } : {}),
     taskModel: name(taskModel, MAYOR_DEFAULTS.taskModel, "taskModel"),
   };
 }
@@ -467,6 +472,8 @@ export function readVerdict(text: string): Verdict {
 // --- The Mayor -------------------------------------------------------------------
 
 export const MAX_TRIAGE_PER_HOUR = 12;
+/** Turn ends sorted for managing, across the whole environment. */
+export const MAX_JUDGED_PER_HOUR = 120;
 export const MAX_WAKES_PER_HOUR = 6;
 export const MAX_SPOKEN = 2000;
 export const MAX_LOOKUPS_PER_HOUR = 10;
@@ -594,6 +601,7 @@ export class Mayor {
   private lookup: { allowed: string[]; refused: string[]; heard: CallOutcome[] } | null = null;
   private batch = new Batcher();
   private triageCeiling = new Ceiling(MAX_TRIAGE_PER_HOUR);
+  private judgeCeiling = new Ceiling(MAX_JUDGED_PER_HOUR);
   private wakeCeiling = new Ceiling(MAX_WAKES_PER_HOUR);
   private chain: Promise<void> = Promise.resolve();
   private queued = 0;
@@ -1121,6 +1129,19 @@ export class Mayor {
     const name = result.failed ? null : readShortName(result.text, folder);
     if (!name) console.error(`project naming: no usable name for "${folder}" (${result.failed ? "the call failed: " : "reply: "}${result.text.slice(0, 80)})`);
     return name;
+  }
+
+  /**
+   * Sort the moment a villager stopped: between steps, asking something, done
+   * or stuck. A small call with no tools. Null if it could not be judged.
+   */
+  async judgeStop(lastMessage: string, lastPrompt: string | null, task: string | null): Promise<StopVerdict | null> {
+    if (!this.host.config.enabled || !this.judgeCeiling.allow(this.now())) return null;
+    this.countDay();
+    this.stats.triage++;
+    const result = await this.run(launchArgs({ model: this.host.config.triageModel, system: JUDGE_ROLE }), judgePrompt(lastMessage, lastPrompt, task), { cwd: this.dir, configDir: this.host.environment.configDir });
+    this.stats.costUsd += result.costUsd;
+    return result.failed ? null : readStopVerdict(result.text);
   }
 
   /** For the status window. */

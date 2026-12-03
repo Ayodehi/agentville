@@ -26,7 +26,8 @@ type TaskRow = NonNullable<AgentDetails["tasks"]>[number];
 interface View {
   environment: { id: string; name: string; folder: string };
   log: boolean;
-  mayor: { enabled: boolean; triageModel: string; model: string; connectors: boolean; sources?: string; longWaitMinutes: number; tasksEnabled: boolean; taskModel: string };
+  mayor: { enabled: boolean; triageModel: string; model: string; connectors: boolean; sources?: string; longWaitMinutes: number; tasksEnabled: boolean; taskModel: string; manage?: boolean };
+  standing?: boolean;
   tasks: TaskRow[];
   messenger: { enabled: boolean; model: string; connections: { slack: { enabled: boolean; others: boolean }; teams: { enabled: boolean } }; slackSelf: string | null };
   tinker: { enabled: boolean; model: string; watch: boolean };
@@ -229,6 +230,15 @@ export class SettingsPanel {
       this.textRow("Model for conversation", mayor.model, (value) => void this.send({ patch: { mayor: { model: value } } })),
       this.textRow("Model for triage", mayor.triageModel, (value) => void this.send({ patch: { mayor: { triageModel: value } } })),
       this.textRow("Minutes a villager waits before he is told", String(mayor.longWaitMinutes), (value) => void this.send({ patch: { mayor: { longWaitMinutes: Number(value) } } }), "number"),
+      this.toggleRow(
+        "Offer to manage villagers",
+        "When a villager is working through its task in steps and stops only to ask whether to go on, he offers to manage it. If you accept, in that villager's status window, he tells it to continue each time until the work is finished. A real question, a step that reaches outside or cannot be undone, a problem, or the work being done comes back to you. Nothing is managed until you say yes for that villager." +
+          (view.standing
+            ? " This environment's CLAUDE.md says his word on this is yours, so sessions started since then will go on when he tells them."
+            : ` Not ready yet: a session treats his message as automated and waits for you, until your CLAUDE.md says his word on this is yours. Run "npm run manage -- on --env ${view.environment.id}" in the Agentville folder to add that paragraph, then start new sessions.`),
+        mayor.manage === true,
+        (on) => void this.send({ patch: { mayor: { manage: on } } }),
+      ),
       this.toggleRow("Read outside sources", "His clerk may read this environment's connectors. It can never send, create or change anything.", mayor.connectors, (on) => void this.send({ patch: { mayor: { connectors: on } } })),
     );
     if (!mayor.connectors) return;

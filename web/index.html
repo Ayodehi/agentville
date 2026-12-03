@@ -269,6 +269,16 @@
         width: min(46rem, calc(100vw - 31rem));
       }
       .speech { min-height: 5rem; display: flex; gap: 0.9rem; align-items: flex-start; cursor: pointer; }
+      /* The Mayor's managing of a villager. */
+      .manage { margin: 0.4rem 0; font-size: 0.8rem; }
+      .manage.is-offered, .manage.is-managing { padding: 0.4rem 0.5rem; border: 1px solid var(--gold); border-radius: 4px; }
+      .manage.is-offered { border-color: #ffd76a; background: rgba(255, 215, 106, 0.08); }
+      .manage strong { color: var(--text); }
+      .manage p { margin: 0.25rem 0 0.4rem; color: #d9d0b8; }
+      .manage .choices { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+      .manage button { padding: 0.1rem 0.5rem; background: rgba(8, 10, 30, 0.6); border: 1px solid var(--gold); border-radius: 4px; color: var(--text); font: inherit; font-size: 0.74rem; cursor: pointer; }
+      .manage.is-none button, .manage.is-declined button { border-color: var(--dim); color: var(--dim); }
+      .manage button:disabled { opacity: 0.5; cursor: default; }
       /* The Tinkerer's issue list. */
       .issues { list-style: none; margin: 0 0 0.5rem; padding: 0; font-size: 0.8rem; }
       .issue { margin: 0 0 0.35rem; padding: 0.3rem 0.45rem; border: 1px solid rgba(201, 164, 92, 0.35); border-radius: 4px; }

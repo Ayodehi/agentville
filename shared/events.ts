@@ -103,6 +103,8 @@ export interface AgentDetails {
   }>;
   /** Messages it has drafted for villagers, waiting for the user to send or drop. */
   relays?: Array<{ id: string; toName: string; text: string; afterOutside: boolean }>;
+  /** For a villager, where the Mayor may manage villagers: whether he is, has offered to, or was turned down. */
+  manage?: { state: "none" | "offered" | "managing" | "declined"; nudges: number; note: string | null };
   /** For the Tinkerer: his issue list, unresolved first. */
   issues?: Array<{ id: string; title: string; status: "open" | "researching" | "suggested" | "resolved"; from: string; report: string; findings: string; fix: string; outside: boolean; seen: number; createdAt: number; updatedAt: number }>;
 }

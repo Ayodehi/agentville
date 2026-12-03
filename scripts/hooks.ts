@@ -16,6 +16,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadEnvironments, type Environment } from "../hub/environments.ts";
+import { setStanding, standingFile } from "../hub/standing.ts";
 import { HUB_PORT } from "../shared/events.ts";
 
 const EVENTS = [
@@ -175,6 +176,8 @@ function install(path: string, environment?: Environment): void {
 }
 
 function uninstall(path: string, environment?: Environment): void {
+  // The paragraph `npm run manage -- on` wrote beside this settings file goes with the hooks.
+  if (path.endsWith("settings.json") && setStanding(standingFile(dirname(path)), false)) console.log(`Removed the Mayor's standing instruction from ${standingFile(dirname(path))}`);
   if (environment && claudeMcp(environment, ["remove", MCP_NAME, "--scope", "user"])) console.log("Village tools unregistered");
   if (!existsSync(path)) return console.log(`Nothing to remove: ${path} does not exist`);
   const settings = read(path);

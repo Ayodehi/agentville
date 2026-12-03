@@ -145,6 +145,11 @@ const panels = new Panels(
       .catch(() => {})
       .then(() => loadDetails());
   },
+  (agentId, action) => {
+    void hubFetch(`/agents/${encodeURIComponent(agentId)}/manage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) })
+      .catch(() => {})
+      .then(() => loadDetails());
+  },
 );
 
 /** What villagers are asking right now, in every environment. */
@@ -379,6 +384,8 @@ function receive(message: HubMessage): void {
       agents.set(message.agent.id, message.agent);
       // A permanent resident's reply and briefing arrive with its change of state.
       if (message.agent.kind === "resident" && message.agent.id === selected) void loadDetails();
+      // The Mayor's offer to manage a villager arrives with a change to it; fetching again when it stops shows it at once.
+      else if (message.agent.id === selected && message.agent.status !== "working") void loadDetails();
       break;
     case "ask":
       if (!asks.some((ask) => ask.id === message.ask.id)) asks.push(message.ask);
