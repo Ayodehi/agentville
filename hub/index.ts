@@ -90,13 +90,19 @@ function lanAddresses(): string[] {
   }
   return addressCache.list;
 }
-/** The folders outside web/ the page imports from, as Vite names them under /@fs/: the only ones a viewer may read there. */
+/**
+ * The folders outside web/ the page imports from, as Vite names them under /@fs/: the only ones a viewer may read there.
+ * Both the path as written and its real path, since Vite uses one or the other depending on a symlinked node_modules.
+ */
 const viewerFsRoots = ["../shared", "../node_modules"].flatMap((relative) => {
+  const written = fileURLToPath(new URL(relative, import.meta.url)).replace(/\/$/, "");
+  let real = written;
   try {
-    return [`${realpathSync(fileURLToPath(new URL(relative, import.meta.url)))}/`];
+    real = realpathSync(written);
   } catch {
-    return [];
+    // not there: the written form is all there is
   }
+  return [...new Set([`${written}/`, `${real}/`])];
 });
 type Environment = (typeof environments)[number];
 /** What is in force for each environment: agentville.local.json with the Settings panel's changes laid over it. */
@@ -1894,6 +1900,8 @@ if (lan.enabled) {
 const viewerSockets = new WeakSet<WebSocket>();
 
 http.on("upgrade", (req, socket, head) => {
+  // Node takes its own error listener off a socket handed to "upgrade": without this, a reset from the other end crashes the hub.
+  socket.on("error", () => socket.destroy());
   if (!isLoopback(req.socket.remoteAddress)) {
     // Another screen may follow the village, with the view key, and nothing else. Nothing from the network may take the hub down.
     try {

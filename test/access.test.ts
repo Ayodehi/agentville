@@ -176,13 +176,17 @@ test("a key of the right length with a character outside ASCII is refused, not t
 test("/@fs/ is open only under the folders the page imports from", () => {
   assert.equal(decide(request("GET", "/@fs/repo/shared/events.ts")), "read");
   assert.equal(decide(request("GET", "/@fs/repo/node_modules/phaser/dist/phaser.js")), "read");
+  // A folder with a space comes percent-encoded from the browser.
+  assert.equal(viewerDecision(request("GET", "/@fs/My%20Projects/repo/shared/events.ts"), LAN, KEY, PORT, ADDRESSES, "/ws", ["/My Projects/repo/shared/"]).kind, "read");
+  assert.equal(viewerDecision(request("GET", "/@fs/My%20Projects/repo/data/page-key"), LAN, KEY, PORT, ADDRESSES, "/ws", ["/My Projects/repo/shared/"]).kind, "deny");
+  assert.equal(decide(request("GET", "/@fs/repo/shared/%E0%A4%A")), "deny");
   for (const path of ["/@fs/repo/data/page-key", "/@fs/etc/passwd", "/@fs/repo/sharedfoo/x.ts", "/@fs/repo/hub/index.ts"]) {
     assert.equal(decide(request("GET", path)), "deny", path);
   }
 });
 
 test("Vite queries that hand a file over as text or a URL are refused", () => {
-  for (const query of ["raw", "url", "inline", "worker", "sharedworker", "import&raw"]) {
+  for (const query of ["raw", "url", "inline", "worker", "sharedworker", "worker_file&type=module", "direct", "html-proxy", "import&raw"]) {
     assert.equal(decide(request("GET", `/src/villagePage.ts?${query}`)), "deny", query);
     assert.equal(decide(request("GET", `/@fs/repo/shared/events.ts?${query}`)), "deny", query);
   }

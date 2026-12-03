@@ -110,7 +110,7 @@ const VIEWER_FILES: RegExp[] = [
   /^\/[a-z0-9-]+\.(png|svg|ico|webmanifest)$/,
 ];
 /** Vite queries that hand over a file as text or a URL, rather than as the module the page imports. */
-const VIEWER_REFUSED_QUERIES = ["raw", "url", "inline", "worker", "sharedworker"];
+const VIEWER_REFUSED_QUERIES = ["raw", "url", "inline", "worker", "sharedworker", "worker_file", "direct", "html-proxy"];
 
 /**
  * Whether a viewer may read this path. `path` is exactly what will be served,
@@ -125,7 +125,17 @@ export function viewerMayRead(method: string | undefined, path: string, query: U
   if (path.split("/").some((segment) => segment === "." || segment === "..")) return false;
   if (VIEWER_REFUSED_QUERIES.some((name) => query.has(name))) return false;
   if (VIEWER_API.some((pattern) => pattern.test(path))) return method === "GET";
-  if (path.startsWith("/@fs/")) return fsRoots.some((root) => path.slice("/@fs".length).startsWith(root));
+  if (path.startsWith("/@fs/")) {
+    // The browser sends the folder's name percent-encoded (a space as %20); the roots are plain paths. Encoded dots,
+    // slashes and backslashes were refused above, so decoding cannot make a new segment.
+    let decoded: string;
+    try {
+      decoded = decodeURI(path.slice("/@fs".length));
+    } catch {
+      return false;
+    }
+    return fsRoots.some((root) => decoded.startsWith(root));
+  }
   return VIEWER_FILES.some((pattern) => pattern.test(path));
 }
 
