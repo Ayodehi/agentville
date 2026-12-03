@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 import type { Agent, AgentDetails, AskView, FeedItem, HistoryItem, HubMessage, Mail } from "../../shared/events.ts";
 import { connectHub } from "./hub.ts";
-import { hubFetch, isPaired, UNPAIRED } from "./key.ts";
+import { hubFetch, isPaired, ON_THIS_MACHINE, UNPAIRED } from "./key.ts";
 import { demoAgents, demoDetails, startBusyDemo } from "./village/demo.ts";
 import { Panels } from "./village/panels.ts";
 import { SettingsPanel } from "./village/settings.ts";
@@ -156,6 +156,7 @@ const panels = new Panels(
 const asks: AskView[] = [];
 const unpairedEl = document.getElementById("unpaired")!;
 unpairedEl.title = UNPAIRED;
+if (!ON_THIS_MACHINE) unpairedEl.textContent = "View only";
 if (!demo) void isPaired().then((paired) => (unpairedEl.hidden = paired !== false));
 
 /** Send what the user typed to an agent. Resolves to a problem to show, or null. */

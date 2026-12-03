@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { isLoopback, lanSetting, loadViewKey, viewCookie, viewerDecision, viewerHostAllowed, viewerMayRead, viewKeyOf, viewLinks, type LanView, type ViewerRequest } from "../hub/access.ts";
+
+const KEY = "a".repeat(48);
+const PAGE_KEY = "b".repeat(48);
+const PORT = 4747;
+const ADDRESSES = ["192.168.1.20", "fe80::1"];
+const LAN: LanView = { enabled: true, address: "0.0.0.0", names: ["macbook.local"] };
+
+/** A request from a phone that has the view key, unless told otherwise. */
+function request(method: string, url: string, extra: Partial<ViewerRequest> = {}): ViewerRequest {
+  const parsed = new URL(url, "http://hub");
+  return { method, path: parsed.pathname, query: parsed.searchParams, host: "192.168.1.20:4747", origin: undefined, cookie: `agentville-view=${KEY}`, ...extra };
+}
+const decide = (req: ViewerRequest, lan = LAN): string => viewerDecision(req, lan, KEY, PORT, ADDRESSES, "/ws").kind;
+
+/** Every route in hub/index.ts that answers, approves, sends, changes or does more than read. */
+const MUTATING: Array<[string, string]> = [
+  ["POST", "/hooks"],
+  ["POST", "/asks"],
+  ["POST", "/asks/0123456789abcdef"],
+  ["POST", "/paired"],
+  ["POST", "/agents/s1/project"],
+  ["POST", "/agents/s1/name"],
+  ["POST", "/agents/s1/messages"],
+  ["POST", "/agents/s1/notes"],
+  ["POST", "/agents/messenger:work/connections/slack"],
+  ["POST", "/agents/messenger:work/outbox/dabc-1"],
+  ["POST", "/agents/mayor:work/relays/rabc-1"],
+  ["POST", "/agents/tinker:work/issues/i1"],
+  ["POST", "/environments/default/settings"],
+  ["GET", "/environments/default/settings"],
+  ["POST", "/mcp/default"],
+  ["GET", "/mcp/default"],
+  ["POST", "/mcp-resident/default/0f0f0f0f-0000-0000-0000-000000000000/gate"],
+  ["GET", "/mcp-resident/default/0f0f0f0f-0000-0000-0000-000000000000"],
+  ["GET", "/mail/wait?session=s1"],
+  ["GET", "/__open-in-editor?file=/etc/passwd"],
+  ["PUT", "/state"],
+  ["DELETE", "/agents/s1/details"],
+  ["PATCH", "/"],
+  ["OPTIONS", "/asks/0123456789abcdef"],
+];
+
+test("a screen with the view key is refused on every route that answers, approves or changes something", () => {
+  for (const [method, path] of MUTATING) {
+    assert.equal(decide(request(method, path)), "deny", `${method} ${path}`);
+    // Carrying the pairing key as well makes no difference: it is not checked for viewers at all.
+    assert.equal(decide(request(method, path, { origin: "http://192.168.1.20:4747" })), "deny", `${method} ${path} from the page`);
+  }
+});
+
+test("a route nobody has listed is refused: the viewer rules are a list of reads", () => {
+  for (const path of ["/new-thing", "/agents/s1/something-new", "/data/page-key", "/view-key", "/.env", "/src/../data/page-key"]) {
+    assert.equal(decide(request("GET", path)), "deny", path);
+  }
+});
+
+test("a screen with the view key may read the page and the village", () => {
+  for (const path of ["/", "/index.html", "/feed.html", "/state", "/health", "/agents/s1/details", "/agents/s1%3Aa1/conversation", "/agents/s1/history", "/src/villagePage.ts", "/@vite/client", "/village/map.png", "/manifest.webmanifest"]) {
+    assert.equal(decide(request("GET", path)), "read", path);
+  }
+  assert.equal(decide(request("HEAD", "/")), "read");
+  assert.equal(decide(request("GET", "/ws", { upgrade: true, origin: "http://192.168.1.20:4747" })), "read");
+});
+
+test("without the view key, or with the wrong one, nothing is shown", () => {
+  assert.equal(decide(request("GET", "/state", { cookie: undefined })), "deny");
+  assert.equal(decide(request("GET", "/", { cookie: `agentville-view=${"c".repeat(48)}` })), "deny");
+  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view=${KEY.slice(1)}` })), "deny");
+  // The pairing key is not a view key.
+  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view=${PAGE_KEY}` })), "deny");
+  assert.equal(decide(request("GET", "/ws", { upgrade: true, cookie: undefined, origin: "http://192.168.1.20:4747" })), "deny");
+});
+
+test("the view link admits a screen once, with a cookie its scripts cannot read", () => {
+  const admitted = viewerDecision(request("GET", `/view?key=${KEY}`, { cookie: undefined }), LAN, KEY, PORT, ADDRESSES, "/ws");
+  assert.equal(admitted.kind, "admit");
+  const cookie = (admitted as { cookie: string }).cookie;
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.equal(viewKeyOf(cookie.split(";")[0]), KEY);
+  assert.equal(decide(request("GET", "/view?key=nope", { cookie: undefined })), "deny");
+  assert.equal(decide(request("GET", `/view?key=${PAGE_KEY}`, { cookie: undefined })), "deny");
+  assert.equal(decide(request("POST", `/view?key=${KEY}`, { cookie: undefined })), "deny");
+});
+
+test("with LAN view off, every request from another machine is refused", () => {
+  const off = lanSetting({});
+  assert.equal(off.enabled, false);
+  assert.equal(off.address, "127.0.0.1");
+  for (const path of ["/", "/state", `/view?key=${KEY}`]) assert.equal(decide(request("GET", path), off), "deny");
+});
+
+test("a viewer must address this machine by one of its own names (no DNS rebinding)", () => {
+  assert.equal(decide(request("GET", "/state", { host: "evil.example:4747" })), "deny");
+  assert.equal(decide(request("GET", "/state", { host: "192.168.1.99:4747" })), "deny");
+  assert.equal(decide(request("GET", "/state", { host: "192.168.1.20:8080" })), "deny");
+  assert.equal(decide(request("GET", "/state", { host: undefined })), "deny");
+  assert.equal(decide(request("GET", "/state", { host: "macbook.local:4747" })), "read");
+  assert.equal(decide(request("GET", "/state", { host: "[fe80::1]:4747" })), "read");
+  // A page on another site is turned away even with the cookie.
+  assert.equal(decide(request("GET", "/state", { origin: "http://evil.example" })), "deny");
+  assert.equal(decide(request("GET", "/ws", { upgrade: true, origin: "http://evil.example" })), "deny");
+  assert.equal(viewerHostAllowed("MacBook.Local:4747", PORT, ADDRESSES, ["macbook.local"]), true);
+});
+
+test("LAN view is switched on only by AGENTVILLE_LAN=1, and odd names are dropped", () => {
+  assert.equal(lanSetting({ AGENTVILLE_LAN: "true" }).enabled, false);
+  assert.equal(lanSetting({ AGENTVILLE_LAN: "0" }).enabled, false);
+  const on = lanSetting({ AGENTVILLE_LAN: "1", AGENTVILLE_LAN_NAMES: "MacBook.local, bad name,,x:1" });
+  assert.deepEqual(on, { enabled: true, address: "0.0.0.0", names: ["macbook.local"] });
+});
+
+test("loopback is told from the network", () => {
+  for (const address of ["127.0.0.1", "127.5.0.9", "::1", "::ffff:127.0.0.1"]) assert.equal(isLoopback(address), true, address);
+  for (const address of [undefined, "", "192.168.1.20", "::ffff:10.0.0.2", "fe80::1", "1127.0.0.1"]) assert.equal(isLoopback(address), false, String(address));
+});
+
+test("only GET and HEAD can ever be reads", () => {
+  for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS", undefined]) assert.equal(viewerMayRead(method, "/state"), false, String(method));
+});
+
+test("the view key is kept private, and --new replaces it", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "agentville-view-")), "data", "view-key");
+  const first = loadViewKey(file);
+  assert.match(first, /^[a-f0-9]{48}$/);
+  assert.equal(loadViewKey(file), first);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  const second = loadViewKey(file, true);
+  assert.notEqual(second, first);
+  assert.equal(readFileSync(file, "utf8").trim(), second);
+  assert.deepEqual(viewLinks(["192.168.1.20", "fe80::1"], 4747, second), [`http://192.168.1.20:4747/view?key=${second}`, `http://[fe80::1]:4747/view?key=${second}`]);
+  assert.match(viewCookie(second), /^agentville-view=[a-f0-9]{48}; Path=\/;/);
+});

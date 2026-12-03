@@ -12,7 +12,12 @@ if (fromLink) {
   history.replaceState(null, "", location.pathname + location.search);
 }
 
-export const UNPAIRED = "This browser can watch but not answer. Run `npm run pair` in the Agentville folder.";
+/** Whether this page was opened on the machine running the hub. Another screen can only ever watch. */
+export const ON_THIS_MACHINE = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
+export const UNPAIRED = ON_THIS_MACHINE
+  ? "This browser can watch but not answer. Run `npm run pair` in the Agentville folder."
+  : "This screen can watch but not answer. Answering is only possible on the computer running the hub.";
 
 /** `fetch` to the hub, carrying the key if this browser has one. */
 export function hubFetch(url: string, init: RequestInit = {}): Promise<Response> {

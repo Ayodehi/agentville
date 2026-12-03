@@ -53,9 +53,15 @@ import { clip } from "../shared/describe.ts";
 import { connectorFindings, hookFindings, listConnectors, signInFindings, type ConnectorState } from "./upkeep.ts";
 import { signInWarnings } from "./residents.ts";
 import { KEY_HEADER, keyMatches, loadKey } from "./pageKey.ts";
+import { isLoopback, lanSetting, loadViewKey, viewerDecision, type ViewerRequest } from "./access.ts";
+import { networkInterfaces } from "node:os";
 
 const HUB_VERSION = "1.1.0";
-const HOST = "127.0.0.1"; // local only: the hub carries agent activity
+/** Local only unless LAN view is switched on: the hub carries agent activity. */
+const lan = lanSetting(process.env);
+const HOST = lan.address;
+/** Lets another screen watch, never answer. Made only when LAN view is on. */
+const viewKey = lan.enabled ? loadViewKey() : "";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const REGISTRY_POLL_MS = 3000;
 /** A session missing from the registry is dropped after this long without events. */
@@ -75,6 +81,10 @@ const asks = new Asks();
 const askWaiters = new Map<string, { res: ServerResponse; timer: NodeJS.Timeout }>();
 /** Pairs a browser with this hub: without it a request may look, but not answer or change anything. */
 const pageKey = loadKey();
+/** This machine's own network addresses: the only names, besides those given in AGENTVILLE_LAN_NAMES, a viewer may use for it. */
+function lanAddresses(): string[] {
+  return Object.values(networkInterfaces()).flatMap((list) => (list ?? []).filter((entry) => !entry.internal).map((entry) => entry.address.toLowerCase()));
+}
 type Environment = (typeof environments)[number];
 /** What is in force for each environment: agentville.local.json with the Settings panel's changes laid over it. */
 const settings = new Map(environments.map((environment) => [environment.id, new EnvironmentSettings(settingsFile(stateDirOf(environment)), { log: environment.log, mayor: environment.mayor, messenger: environment.messenger, tinker: environment.tinker ?? parseTinker(undefined, environment.id) }, environment.id)]));
@@ -146,6 +156,8 @@ const vite = await createViteServer({
     middlewareMode: true,
     // A build error is logged by the hub; it is not painted over the village.
     hmr: { server: http, overlay: false },
+    // Vite turns away names it does not know; addresses are always let through.
+    ...(lan.names.length > 0 ? { allowedHosts: lan.names } : {}),
     // Only the page's own source is served. Without this, Vite would hand out any
     // file in the project folder by its path, including the ones kept out of git.
     fs: {
@@ -176,6 +188,8 @@ function hostAllowed(req: IncomingMessage): boolean {
 /** The request comes from the village page itself (a browser always names its origin on a POST). */
 /** Whether a request comes from the village page in a browser the user has paired. Everything that answers, approves or changes something asks this. */
 function sameOrigin(req: IncomingMessage): boolean {
+  // Another screen can watch but never answer, whatever it carries.
+  if (!isLoopback(req.socket.remoteAddress)) return false;
   return req.headers.origin !== undefined && originAllowed(req) && keyMatches(req.headers[KEY_HEADER], pageKey);
 }
 
@@ -1473,9 +1487,31 @@ http.on("request", (req, res) => {
   }
 });
 
+/** A request from another machine, put to the viewer rules in access.ts. */
+function asViewer(req: IncomingMessage, upgrade: boolean): ViewerRequest {
+  const url = new URL(req.url ?? "/", "http://hub");
+  return { method: req.method, path: url.pathname, query: url.searchParams, host: req.headers.host, origin: req.headers.origin, cookie: req.headers.cookie, upgrade };
+}
+
 function route(req: IncomingMessage, res: ServerResponse): void {
   const path = req.url?.split("?")[0];
+  if (!isLoopback(req.socket.remoteAddress)) {
+    // Another screen on the network: it may read, and nothing else.
+    const decision = viewerDecision(asViewer(req, false), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH);
+    if (decision.kind === "deny" || fromAnotherSite(req, path === "/view" ? "/" : path)) {
+      req.resume();
+      return void res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden. This screen can watch the village only through the link `npm run view` prints.");
+    }
+    // The key leaves the address bar at once, and is never sent on as a referrer.
+    if (decision.kind === "admit") return void res.writeHead(303, { location: "/", "set-cookie": decision.cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+    return serve(req, res, path);
+  }
   if (!hostAllowed(req) || !originAllowed(req) || fromAnotherSite(req, path)) return deny(res);
+  serve(req, res, path);
+}
+
+/** Everything the hub answers. Only reads reach here from another screen. */
+function serve(req: IncomingMessage, res: ServerResponse, path: string | undefined): void {
   // Vite's helper for opening a file in the editor has no place in a running village.
   if (path?.startsWith("/__open-in-editor")) return deny(res);
   const agentPath = path?.match(/^\/agents\/([^/]+)(\/.*)?$/);
@@ -1831,7 +1867,21 @@ function route(req: IncomingMessage, res: ServerResponse): void {
   vite.middlewares(req, res);
 }
 
+if (lan.enabled) {
+  // Vite's hot-reload socket is for this machine only.
+  const viteUpgrades = http.listeners("upgrade") as Array<(...args: unknown[]) => void>;
+  http.removeAllListeners("upgrade");
+  http.on("upgrade", (req, socket, head) => {
+    if (isLoopback(req.socket.remoteAddress)) for (const listener of viteUpgrades) listener.call(http, req, socket, head);
+  });
+}
+
 http.on("upgrade", (req, socket, head) => {
+  if (!isLoopback(req.socket.remoteAddress)) {
+    // Another screen may follow the village, with the view key, and nothing else.
+    if (viewerDecision(asViewer(req, true), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH).kind !== "read") return void socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    return wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));
+  }
   if (req.url !== WS_PATH) return; // leave other upgrades (Vite HMR) alone
   if (!hostAllowed(req) || !originAllowed(req)) {
     socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
@@ -1919,4 +1969,5 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 http.listen(HUB_PORT, HOST, () => {
   console.log(`Agentville is running at http://localhost:${HUB_PORT}`);
   console.log("To answer and approve from a browser, pair it once: npm run pair");
+  if (lan.enabled) console.log("LAN view is on: other screens on your network can watch, not answer. Open the link `npm run view` prints on them.");
 });
