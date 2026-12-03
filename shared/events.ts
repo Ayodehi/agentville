@@ -256,6 +256,26 @@ export interface AskClosedMessage {
   id: string;
 }
 
+/**
+ * Something to tell the user, for a page that has said it will show
+ * notifications itself (so that clicking one opens the village).
+ */
+export interface NoticeMessage {
+  type: "notice";
+  id: number;
+  title: string;
+  body: string;
+  /** Whom it is about, and where, so a click can go there. */
+  agentId?: string;
+  environment?: string;
+}
+
+/** What a page tells the hub: whether it will show notifications. Anything else it sends is ignored. */
+export interface NotifierMessage {
+  type: "notifier";
+  on: boolean;
+}
+
 export type StateMessage = AgentUpsertMessage | AgentRemoveMessage | FeedItemMessage | MailMessage | CourierMessage | AskMessage | AskClosedMessage;
 
-export type HubMessage = HelloMessage | HeartbeatMessage | SnapshotMessage | StateMessage;
+export type HubMessage = HelloMessage | HeartbeatMessage | SnapshotMessage | StateMessage | NoticeMessage;

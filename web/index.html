@@ -40,8 +40,9 @@
       #counts { color: var(--dim); }
       header a { color: var(--gold); text-decoration: none; }
       #sound { margin-left: auto; padding: 0; background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; }
-      #sound.on { color: var(--gold); }
-      #sound:hover, #settings-button:hover { text-decoration: underline; }
+      #sound.on, #notices.on { color: var(--gold); }
+      #notices { padding: 0; background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; }
+      #sound:hover, #notices:hover, #settings-button:hover { text-decoration: underline; }
       #settings-button { padding: 0; background: none; border: 0; color: var(--gold); font: inherit; cursor: pointer; }
       #settings { top: 3.6rem; left: 50%; transform: translateX(-50%); z-index: 3; width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 5rem); display: flex; flex-direction: column; }
       #settings[hidden] { display: none; }
@@ -346,6 +347,7 @@
       <span id="environments" hidden></span>
       <a id="demo-exit" href="/" hidden>Demo village &middot; back to yours &rarr;</a>
       <button id="sound" type="button">Sound off</button>
+      <button id="notices" type="button" hidden>Notices by macOS</button>
       <button id="settings-button" type="button">Settings</button>
       <a href="/feed.html">Town crier &rarr;</a>
       <span id="status" class="down">Connecting to the hub...</span>
