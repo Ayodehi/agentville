@@ -15,7 +15,7 @@
 // All of this is pure so it can be tested without starting the hub.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,29 +50,52 @@ export function isLoopback(address: string | undefined): boolean {
   return plain === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(plain);
 }
 
-/** The view key in a file, made on first use. `fresh` replaces it, which locks out every screen that had the old one. */
-export function loadViewKey(file = VIEW_KEY_FILE, fresh = false): string {
-  if (!fresh) {
-    try {
-      const kept = readFileSync(file, "utf8").trim();
-      if (/^[a-f0-9]{48}$/.test(kept)) {
-        // A key written by hand, or by an older version, may be readable by others: it is made private again.
-        chmodSync(file, 0o600);
-        return kept;
-      }
-    } catch {
-      // none yet
-    }
+/** The key a file holds, if it holds a good one. */
+function readViewKey(file: string): string | null {
+  try {
+    const kept = readFileSync(file, "utf8").trim();
+    if (!/^[a-f0-9]{48}$/.test(kept)) return null;
+    // A key written by hand, or by an older version, may be readable by others: it is made private again.
+    chmodSync(file, 0o600);
+    return kept;
+  } catch {
+    return null; // none yet
   }
-  const key = randomBytes(24).toString("hex");
+}
+
+/**
+ * Puts `key` in the file and returns the key the file ends up holding. Written beside it first, so a hub
+ * starting at that moment never reads a half-written file; the new file's own mode applies even when an
+ * older, looser one was there. Unless `replace`, a good key already there wins and is returned instead: the
+ * hub and `npm run view` can both find none at once, and each must print the key the other will keep.
+ */
+export function publishViewKey(file: string, key: string, replace = false): string {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  // Written beside it and renamed over, so a hub starting at that moment never reads a half-written file;
-  // the new file's own mode applies even when an older, looser one was there.
   const next = `${file}.${process.pid}.tmp`;
   writeFileSync(next, `${key}\n`, { mode: 0o600 });
-  chmodSync(next, 0o600);
-  renameSync(next, file);
-  return key;
+  try {
+    chmodSync(next, 0o600);
+    if (!replace) {
+      try {
+        // Fails when the file exists, where a rename would silently replace it.
+        linkSync(next, file);
+        return key;
+      } catch {
+        const winner = readViewKey(file);
+        if (winner) return winner;
+        // Something unusable is there: it is replaced below.
+      }
+    }
+    renameSync(next, file);
+    return key;
+  } finally {
+    rmSync(next, { force: true });
+  }
+}
+
+/** The view key in a file, made on first use. `fresh` replaces it, which locks out every screen that had the old one. */
+export function loadViewKey(file = VIEW_KEY_FILE, fresh = false): string {
+  return (!fresh && readViewKey(file)) || publishViewKey(file, randomBytes(24).toString("hex"), fresh);
 }
 
 function same(given: string | null | undefined, key: string): boolean {

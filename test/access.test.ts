@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isLoopback, lanSetting, loadViewKey, splitTarget, viewCookie, viewerDecision, viewerHostAllowed, viewerMayRead, viewKeyOf, viewLinks, type LanView, type ViewerRequest } from "../hub/access.ts";
+import { isLoopback, lanSetting, loadViewKey, publishViewKey, splitTarget, viewCookie, viewerDecision, viewerHostAllowed, viewerMayRead, viewKeyOf, viewLinks, type LanView, type ViewerRequest } from "../hub/access.ts";
 
 const KEY = "a".repeat(48);
 const PAGE_KEY = "b".repeat(48);
@@ -139,6 +139,19 @@ test("the view key is kept private, and --new replaces it", () => {
   assert.equal(readFileSync(file, "utf8").trim(), second);
   assert.deepEqual(viewLinks(["192.168.1.20", "fe80::1"], 4747, second), [`http://192.168.1.20:4747/view?key=${second}`, `http://[fe80::1]:4747/view?key=${second}`]);
   assert.match(viewCookie(second), /^agentville-view=[a-f0-9]{48}; Path=\/;/);
+});
+
+test("two first uses at once end up with one key: the one already published wins", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "agentville-view-")), "data", "view-key");
+  const hub = "c".repeat(48);
+  const script = "d".repeat(48);
+  assert.equal(publishViewKey(file, hub), hub);
+  assert.equal(publishViewKey(file, script), hub);
+  assert.equal(readFileSync(file, "utf8").trim(), hub);
+  assert.equal(publishViewKey(file, script, true), script);
+  assert.equal(loadViewKey(file), script);
+  writeFileSync(file, "junk\n");
+  assert.equal(publishViewKey(file, hub), hub);
 });
 
 test("a path is judged as it will be served: encoded and dot segments, backslashes and a leading // are refused", () => {
