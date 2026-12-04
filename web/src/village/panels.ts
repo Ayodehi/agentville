@@ -8,6 +8,7 @@ import { labelOf, MAX_NAME_LENGTH } from "../../../shared/names.ts";
 import { parseMarkdown, plainText } from "./markdown.ts";
 import { markdownLength, renderMarkdown } from "./markdownView.ts";
 import { compactNumber, duration } from "./selection.ts";
+import { ON_THIS_MACHINE } from "../key.ts";
 
 const STATUS_WORD: Record<Agent["status"], string> = {
   working: "Working",
@@ -220,8 +221,9 @@ export class Panels {
 
     const head = el("div", "head");
     const title = el("div", "title");
-    const name = el("strong", agent.kind === "main" ? "renamable" : "", displayName(agent));
-    if (agent.kind === "main") {
+    const name = el("strong", agent.kind === "main" && ON_THIS_MACHINE ? "renamable" : "", displayName(agent));
+    // Another screen only watches, so it is not offered a rename.
+    if (agent.kind === "main" && ON_THIS_MACHINE) {
       name.title = "Click to rename";
       name.addEventListener("click", () => this.startRename(agent, name));
     }
@@ -254,8 +256,10 @@ export class Panels {
       // The project's name can be clicked to change it; emptied, it goes back to the Mayor's name or the folder's.
       const folder = agent.cwd.split("/").filter(Boolean).pop() ?? "";
       const value = el("dd", "project", agent.project);
-      value.title = "Click to rename this project";
-      value.addEventListener("click", () => this.startProjectRename(agent, value));
+      if (ON_THIS_MACHINE) {
+        value.title = "Click to rename this project";
+        value.addEventListener("click", () => this.startProjectRename(agent, value));
+      }
       facts.append(el("dt", "", "Project"), value);
       if (agent.projectSource === "mayor") value.append(el("small", "", " · named by the Mayor"));
       if (folder && folder !== agent.project) fact("Folder", folder);
@@ -646,7 +650,7 @@ export class Panels {
 
   /** Swap a project's name for a box to type a new one in. Enter keeps it (empty: back to the default), Escape or clicking away does not. */
   private startProjectRename(agent: Agent, value: HTMLElement): void {
-    if (this.renaming) return;
+    if (this.renaming || !ON_THIS_MACHINE) return;
     const box = el("input", "rename");
     box.type = "text";
     box.maxLength = 20;
