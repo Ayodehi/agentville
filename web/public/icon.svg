@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Agentville's home-screen icon: a cottage with a lit window, in the village's colours. Drawn by hand for this project. -->
+  <rect width="64" height="64" rx="12" fill="#14121f"/>
+  <rect x="4" y="4" width="56" height="56" rx="9" fill="none" stroke="#c9a45c" stroke-width="2"/>
+  <rect x="7.5" y="7.5" width="49" height="49" rx="6.5" fill="none" stroke="#c9a45c" stroke-width="1"/>
+  <path d="M14 33 L32 17 L50 33 Z" fill="#c9a45c"/>
+  <rect x="18" y="33" width="28" height="17" fill="#2a3470"/>
+  <rect x="21" y="37" width="7" height="7" fill="#ffd76a"/>
+  <rect x="33" y="38" width="8" height="12" fill="#14121f"/>
+  <rect x="40" y="20" width="4" height="9" fill="#c9a45c"/>
+</svg>
