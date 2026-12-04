@@ -464,7 +464,7 @@ const sayToHub = connectHub(
 //
 // Shown by this page, when the browser allows it, so that clicking one opens
 // the village at whoever it is about. While no page is doing so, the hub asks
-// macOS to show them instead, and those cannot be made to open the village.
+// the desktop to show them instead, and those cannot be made to open the village.
 
 const NOTICES_STORE = "agentville.notices";
 const noticesButton = document.getElementById("notices")!;
@@ -477,13 +477,13 @@ function announceNotices(): void {
   noticesButton.hidden = !canNotify || demo;
   if (!canNotify) return;
   const blocked = Notification.permission === "denied";
-  noticesButton.textContent = noticesOn() ? "Notices here" : "Notices by macOS";
+  noticesButton.textContent = noticesOn() ? "Notices here" : "Notices by the desktop";
   noticesButton.classList.toggle("on", noticesOn());
   noticesButton.title = blocked
     ? "This browser has blocked notifications from this page. Allow them in its site settings to have notices open the village when clicked."
     : noticesOn()
-      ? "Notifications come from this page: clicking one opens the village at the villager it is about. Click to have macOS show them instead."
-      : "Notifications are shown by macOS, and clicking one cannot open the village. Click to have this page show them instead.";
+      ? "Notifications come from this page: clicking one opens the village at the villager it is about. Click to have the desktop show them instead."
+      : "Notifications are shown by the desktop, and clicking one cannot open the village. Click to have this page show them instead.";
 }
 
 noticesButton.addEventListener("click", () => {

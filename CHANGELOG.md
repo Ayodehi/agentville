@@ -89,16 +89,30 @@ Notable changes to Agentville. The format follows
 - Clicking a notification opened Script Editor. A village page can now show
   the notifications itself ("Notices" in the header, once allowed in the
   browser), and clicking one opens the village at the villager it is about.
-  With no page open, or the page not allowed, macOS shows them as before.
-
+  With no page open, or the page not allowed, the desktop shows them as before.
 - A prompt that an app driving Claude Code wraps in its own context (saved
   memories, instructions, each in a tag of its own) showed that context in the
   town crier instead of what was asked, and never became the villager's task.
   Complete tagged blocks at the start are now skipped; a prompt that is only
   such blocks reads as before.
-
 - `npm run pair` no longer prints the pairing key when the browser opener runs
   but fails (Node's error message repeated the whole command line).
+- On Linux, `npm run pair` passed the pairing link to `xdg-open` as an
+  argument, which on some desktops became the browser's own and was readable
+  by every account on the machine for as long as it ran. It now opens a
+  forwarding page kept beside the key file, removed once the browser has had
+  time to read it. Pairing also no longer waits for the browser to quit, and
+  refuses without a display instead of reporting a browser that did not open.
+- A notifier that is installed but fails (no notification daemon over SSH, in
+  tmux or under a service) wrote each notice's text to the hub's log on every
+  wait. The hub now says why once, without the text.
+- `AGENTVILLE_CHROME` was ignored unless absolute and present, and a path to
+  something that cannot be run left `npm run shot` crashing with its temporary
+  profile behind. It is now resolved, checked, and reported when unusable.
+- Notification text could carry Unicode line separators and bidirectional
+  marks through to the desktop; they are dropped like control characters.
+- The village header and troubleshooting said macOS where they meant the
+  desktop.
 
 ## [1.1.0] - 2026-12-02
 
