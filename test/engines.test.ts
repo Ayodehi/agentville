@@ -60,6 +60,18 @@ test("a session from another engine walks through the same states, carrying its 
   assert.equal(engineDetails(ledger, S)?.lastPrompt, "Fix the tests");
 });
 
+test("the last prompt from another engine is the ask, not the context an app put in front of it", () => {
+  const { state, ledger } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo" },
+    { kind: "turn-start", session: S, prompt: "<saved_memory>likes tabs</saved_memory>\n\nFix the tests" },
+  ]);
+  assert.equal(state.agents.get(S)!.task, "Fix the tests");
+  assert.equal(engineDetails(ledger, S)?.lastPrompt, "Fix the tests");
+  // A prompt that is only context is kept whole, as before.
+  const { ledger: only } = replay([{ kind: "turn-start", session: S, prompt: "<saved_memory>likes tabs</saved_memory>" }]);
+  assert.equal(engineDetails(only, S)?.lastPrompt, "<saved_memory>likes tabs</saved_memory>");
+});
+
 test("waiting, resuming and the end of a turn", () => {
   const { state, ledger, now } = replay([
     { kind: "session-start", session: S, cwd: "/w" },

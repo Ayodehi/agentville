@@ -45,6 +45,16 @@ test("summarise survives damaged and unexpected lines", () => {
   assert.equal(summary.lastMessage, null);
 });
 
+test("the last prompt in a transcript follows the task rule", () => {
+  const lastPrompt = (prompt: string): string | null => summarise([JSON.stringify({ type: "last-prompt", lastPrompt: prompt })]).lastPrompt;
+  assert.equal(lastPrompt("fix the  login\nbug"), "fix the login bug");
+  assert.equal(lastPrompt("<saved_memory>likes tabs</saved_memory>\n\nfix the login bug"), "fix the login bug", "an app's context in front of the ask");
+  assert.equal(lastPrompt("/compact"), null);
+  assert.equal(lastPrompt("<task-notification>done</task-notification>"), null);
+  assert.equal(lastPrompt("<system-reminder>be brief</system-reminder>\nnow deploy it"), null, "a turn Claude Code made itself");
+  assert.equal(lastPrompt("<saved_memory>likes tabs</saved_memory>"), null, "only context");
+});
+
 test("long messages are shortened", () => {
   const summary = summarise([reply("m1", 1, [{ type: "text", text: "x".repeat(5000) }])]);
   assert.ok(summary.lastMessage!.length <= 700 && summary.lastMessage!.endsWith("…"));

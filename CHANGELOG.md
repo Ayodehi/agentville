@@ -162,7 +162,16 @@ Notable changes to Agentville. The format follows
   town crier instead of what was asked, and never became the villager's task.
   Complete tagged blocks at the start are now skipped; a prompt that is only
   such blocks reads as before.
-
+- Skipping that context went too far. A tag the person typed mid-sentence
+  (`<Button>Save</Button> never fires, why?`) was dropped from the ask, a
+  block quoting its own closing tag ran into the ask, and a notice from
+  background work could be worded so that the rest of it read as a request
+  from you, in the town crier and as the villager's task. Only a block that
+  ends its line is skipped now; a turn Claude Code makes itself (a helper's
+  report, a notice, a reminder) never sets the task; and when a skipped
+  block's closing tag turns up again later, nothing after it is taken as the
+  ask. The same rule now applies to the status window's last prompt, the
+  stop judge and a review command.
 - `npm run pair` no longer prints the pairing key when the browser opener runs
   but fails (Node's error message repeated the whole command line).
 

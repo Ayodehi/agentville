@@ -2,7 +2,7 @@
 // state it is handed, like state.ts, so adapters can be tested by replaying
 // fixtures through it.
 
-import { applyEvent, resume, subagentKey, type HubState, type HookEvent } from "../state.ts";
+import { applyEvent, askedPart, resume, subagentKey, type HubState, type HookEvent } from "../state.ts";
 import type { AgentDetails, StateMessage } from "../../shared/events.ts";
 import { clip } from "../../shared/describe.ts";
 import { toHookEvent } from "./lower.ts";
@@ -70,7 +70,8 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
 
   switch (event.kind) {
     case "turn-start":
-      if (event.prompt) facts.lastPrompt = clip(event.prompt, 2000);
+      // The status window and the stop judge want the ask, not the context an app put in front of it.
+      if (event.prompt) facts.lastPrompt = clip(askedPart(event.prompt) || event.prompt, 2000);
       break;
     case "turn-end":
       if (event.reply) {
