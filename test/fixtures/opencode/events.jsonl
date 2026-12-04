@@ -1,0 +1,37 @@
+{"id":"evt_0001","type":"server.connected","created":1764669600000,"data":{"stream":"s-1"}}
+{"id":"evt_0002","type":"session.created","created":1764669600001,"location":{"directory":"/home/someone/projects/demo"},"data":{"sessionID":"ses_demo0001","projectID":"prj_demo","location":{"directory":"/home/someone/projects/demo"},"slug":"demo","title":"New session","agent":"build","model":{"id":"glm-test","providerID":"test-provider"},"permissions":[{"action":"*","resource":"*","effect":"ask"}],"version":"2.4.4"}}
+{"id":"evt_0003","type":"session.inbox.enqueued","created":1764669600002,"data":{"sessionID":"ses_demo0001","inboxID":"msg_u1","item":{"type":"user","payload":{"text":"Fix the failing test in parser.ts"},"delivery":"steer"}}}
+{"id":"evt_0004","type":"session.execution.started","created":1764669600003,"data":{"sessionID":"ses_demo0001"}}
+{"id":"evt_0005","type":"session.status","created":1764669600004,"data":{"sessionID":"ses_demo0001","status":{"type":"busy"}}}
+{"id":"evt_0006","type":"session.step.started","created":1764669600005,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","agent":"build","model":{"id":"glm-test","providerID":"test-provider"},"started":1764669600005}}
+{"id":"evt_0007","type":"session.tool.input.started","created":1764669600006,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","id":"call_read_1","name":"read"}}
+{"id":"evt_0008","type":"session.tool.input.delta","created":1764669600007,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","id":"call_read_1","delta":"{\"path\":"}}
+{"id":"evt_0009","type":"session.tool.called","created":1764669600008,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","id":"call_read_1","input":{"path":"src/parser.ts"},"executed":true}}
+{"id":"evt_0010","type":"session.tool.success","created":1764669600009,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","id":"call_read_1","content":[{"type":"text","text":"(file contents)"}],"executed":true}}
+{"id":"evt_0011","type":"session.tool.input.started","created":1764669600010,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","id":"call_grep_1","name":"grep"}}
+{"id":"evt_0012","type":"session.tool.called","created":1764669600011,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","id":"call_grep_1","input":{"pattern":"parseLine"},"executed":true}}
+{"id":"evt_0013","type":"session.tool.success","created":1764669600012,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","id":"call_grep_1","content":[{"type":"text","text":"(matches)"}],"executed":true}}
+{"id":"evt_0014","type":"session.step.ended","created":1764669600013,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a1","finish":"tool-calls","cost":0,"tokens":{"input":9000,"output":200,"reasoning":100,"cache":{"read":3000,"write":0}}}}
+{"id":"evt_0015","type":"session.tool.input.started","created":1764669600014,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a2","id":"call_shell_1","name":"shell"}}
+{"id":"evt_0016","type":"permission.asked","created":1764669600015,"data":{"id":"per_0001","sessionID":"ses_demo0001","action":"shell","resources":["npm test"],"source":{"type":"tool","messageID":"msg_a2","id":"call_shell_1"}}}
+{"id":"evt_0017","type":"permission.replied","created":1764669600016,"data":{"sessionID":"ses_demo0001","requestID":"per_0001","reply":"once"}}
+{"id":"evt_0018","type":"session.tool.called","created":1764669600017,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a2","id":"call_shell_1","input":{"command":"npm test","description":"Run the tests"},"executed":true}}
+{"id":"evt_0019","type":"session.tool.failed","created":1764669600018,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a2","id":"call_shell_1","error":{"type":"tool","message":"exit 1"},"executed":true}}
+{"id":"evt_0020","type":"session.tool.input.started","created":1764669600019,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a2","id":"call_sub_1","name":"subagent"}}
+{"id":"evt_0021","type":"session.tool.called","created":1764669600020,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a2","id":"call_sub_1","input":{"agent":"explore","description":"Find the parser tests","prompt":"(task)"},"executed":true}}
+{"id":"evt_0022","type":"session.created","created":1764669600021,"location":{"directory":"/home/someone/projects/demo"},"data":{"sessionID":"ses_child001","parentID":"ses_demo0001","projectID":"prj_demo","location":{"directory":"/home/someone/projects/demo"},"slug":"child","title":"Find the parser tests","agent":"explore","model":{"id":"glm-test","providerID":"test-provider"},"version":"2.4.4"}}
+{"id":"evt_0023","type":"session.execution.started","created":1764669600022,"data":{"sessionID":"ses_child001"}}
+{"id":"evt_0024","type":"session.tool.input.started","created":1764669600023,"data":{"sessionID":"ses_child001","assistantMessageID":"msg_c1","id":"call_glob_1","name":"glob"}}
+{"id":"evt_0025","type":"session.tool.called","created":1764669600024,"data":{"sessionID":"ses_child001","assistantMessageID":"msg_c1","id":"call_glob_1","input":{"pattern":"**/*.test.ts"},"executed":true}}
+{"id":"evt_0026","type":"session.tool.success","created":1764669600025,"data":{"sessionID":"ses_child001","assistantMessageID":"msg_c1","id":"call_glob_1","content":[{"type":"text","text":"(paths)"}],"executed":true}}
+{"id":"evt_0027","type":"session.execution.succeeded","created":1764669600026,"data":{"sessionID":"ses_child001"}}
+{"id":"evt_0028","type":"session.tool.success","created":1764669600027,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a2","id":"call_sub_1","content":[{"type":"text","text":"(report)"}],"executed":true}}
+{"id":"evt_0029","type":"session.tool.input.started","created":1764669600028,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a3","id":"call_patch_1","name":"patch"}}
+{"id":"evt_0030","type":"session.tool.called","created":1764669600029,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a3","id":"call_patch_1","input":{"patchText":"*** Begin Patch\n*** Update File: src/parser.ts\n@@\n-x\n+y\n*** End Patch"},"executed":true}}
+{"id":"evt_0031","type":"session.tool.success","created":1764669600030,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a3","id":"call_patch_1","content":[{"type":"text","text":"Success"}],"executed":true}}
+{"id":"evt_0032","type":"form.created","created":1764669600031,"data":{"form":{"id":"frm_0001","sessionID":"ses_demo0001","title":"Questions","fields":[]}}}
+{"id":"evt_0033","type":"form.replied","created":1764669600032,"data":{"id":"frm_0001","sessionID":"ses_demo0001","answer":{}}}
+{"id":"evt_0034","type":"session.text.ended","created":1764669600033,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a4","ordinal":0,"text":"Fixed: the parser skipped blank lines."}}
+{"id":"evt_0035","type":"session.step.ended","created":1764669600034,"data":{"sessionID":"ses_demo0001","assistantMessageID":"msg_a4","finish":"stop","cost":0,"tokens":{"input":12000,"output":300,"reasoning":0,"cache":{"read":0,"write":0}}}}
+{"id":"evt_0036","type":"session.execution.succeeded","created":1764669600035,"data":{"sessionID":"ses_demo0001"}}
+{"id":"evt_0037","type":"session.status","created":1764669600036,"data":{"sessionID":"ses_demo0001","status":{"type":"idle"}}}

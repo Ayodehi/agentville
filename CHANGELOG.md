@@ -81,6 +81,11 @@ Notable changes to Agentville. The format follows
 - Codex sessions as villagers (`"engine": "codex"`), read from the rollout
   files under the Codex home. No change to Codex's configuration; watch-only.
 
+- OpenCode sessions as villagers (`"engine": "opencode"`), sent by a small
+  plugin in `integrations/opencode/` that forwards OpenCode's own events to
+  `POST /engines/<environment id>`. Watch-only; tool output and files stay in
+  OpenCode. For OpenCode 2.x.
+
 - The Tinkerer, a third permanent resident and the village's issue desk. Off
   until switched on in Settings, per environment.
   - Issues reach him from you (tell him in the village), from a villager (a
