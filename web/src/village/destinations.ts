@@ -2,7 +2,7 @@
 // No Phaser here, so it can be tested.
 
 import type { Activity } from "../../../shared/activity.ts";
-import { isSpawnTool } from "../../../shared/describe.ts";
+import { ACTIVITY_PLACE, placeForTool } from "../../../shared/places.ts";
 import { liveBackground, type BackgroundKind } from "../../../shared/background.ts";
 import type { Agent } from "../../../shared/events.ts";
 import type { Point } from "./pathfind.ts";
@@ -10,38 +10,10 @@ import { firstFree } from "./spots.ts";
 import { BUILDINGS, doorOf, type BuildingId } from "./villageData.ts";
 
 /** The building where a tool's work is done, or null for tools that happen on the spot. */
-export function buildingFor(tool: string): BuildingId | null {
-  if (isSpawnTool(tool) || tool === "SendMessage") return "guild";
-  if (tool.startsWith("mcp__")) return "tower"; // anything reaching outside the village
-  switch (tool) {
-    case "Read":
-    case "Grep":
-    case "Glob":
-    case "ToolSearch":
-    case "Skill":
-      return "library";
-    case "Edit":
-    case "Write":
-    case "NotebookEdit":
-      return "forge";
-    case "Bash":
-      return "workshop";
-    case "WebSearch":
-    case "WebFetch":
-      return "tower";
-    default:
-      return null;
-  }
-}
+export const buildingFor: (tool: string) => BuildingId | null = placeForTool;
 
 /** The building for each kind of work the hub recognises. */
-export const ACTIVITY_BUILDING: Record<Activity, BuildingId> = {
-  plan: "council",
-  review: "assay",
-  test: "proving",
-  git: "harbour",
-  cloud: "mine",
-};
+export const ACTIVITY_BUILDING: Record<Activity, BuildingId> = ACTIVITY_PLACE;
 
 /**
  * Where an agent's present work is done. Planning and reviewing colour the

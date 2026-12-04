@@ -16,7 +16,7 @@ import { flashPortal, lightPortal } from "./portal.ts";
 import { pickCharacter, residentRole, teleports } from "./roster.ts";
 import { labelOf } from "../../../shared/names.ts";
 import { firstFree, helperSpot } from "./spots.ts";
-import { MAYOR_POST, MESSENGER_POST, TINKER_POST, PLAZA, STROLL_SPOTS, VILLAGE_GATE, type BuildingId } from "./villageData.ts";
+import { LOREKEEPER_POST, MAYOR_POST, MESSENGER_POST, TINKER_POST, PLAZA, STROLL_SPOTS, VILLAGE_GATE, type BuildingId } from "./villageData.ts";
 import { newStroll, stepStroll, type Stroll } from "./wander.ts";
 import { FAR_PORTAL_MS, NEAR_PORTAL_MS, warpAt, worthWarping } from "./warp.ts";
 import type { WalkGrid } from "./walkGrid.ts";
@@ -100,7 +100,7 @@ export class Residents {
   /** Dust at the heels of anyone sprinting. */
   private dust: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Set by the page: told when something worth a sound happens, and where. */
-  onEvent?: (kind: "arrive" | "summon" | "report" | "finish" | "error" | "warp" | "emerge", at: Point) => void;
+  onEvent?: (kind: "arrive" | "summon" | "report" | "finish" | "error" | "warp" | "emerge" | "honour", at: Point) => void;
 
   constructor(
     private scene: Phaser.Scene,
@@ -158,6 +158,11 @@ export class Residents {
           resident.said = { text: plainText(message.item.text).replace(/\s+/g, " "), until: Date.now() + SAID_MS };
           this.refresh(resident);
           this.scene.time.delayedCall(SAID_MS + 50, () => resident.body.active && this.refresh(resident));
+        }
+        if (resident && message.item.kind === "honour") {
+          // Held a little longer than other signs, and shown after the tick of the turn that earned it.
+          this.scene.time.delayedCall(700, () => resident.body.active && resident.emote.flash("honour", 4200));
+          this.onEvent?.("honour", resident.mover);
         }
         if (resident && message.item.kind === "error") this.onEvent?.("error", resident.mover);
         if (resident && message.item.kind === "finish" && resident.agent.kind === "main") this.onEvent?.("finish", resident.mover);
@@ -306,7 +311,7 @@ export class Residents {
     const held = resident.errandHeld?.building ?? null;
     const building = visiting ? null : held;
     const key = visiting ? `visit:${visited!.agent.id}` : (building ?? "post");
-    const spot = visiting ? helperSpot(visited!.mover.target, 1) : building ? this.spots.claim(agent.id, building) : residentRole(agent) === "tinker" ? TINKER_POST : MAYOR_POST;
+    const spot = visiting ? helperSpot(visited!.mover.target, 1) : building ? this.spots.claim(agent.id, building) : residentRole(agent) === "tinker" ? TINKER_POST : residentRole(agent) === "lorekeeper" ? LOREKEEPER_POST : MAYOR_POST;
     const moved = Math.hypot(spot.x - mover.target.x, spot.y - mover.target.y) > 24;
     if (resident.errand !== key || (visiting && moved)) {
       resident.errand = key;
@@ -523,7 +528,7 @@ export class Residents {
       start = helperSpot(parent.mover, slot);
       resident.decision.committed = "party";
     } else if (agent.kind === "resident") {
-      start = residentRole(agent) === "messenger" ? MESSENGER_POST : residentRole(agent) === "tinker" ? TINKER_POST : MAYOR_POST;
+      start = residentRole(agent) === "messenger" ? MESSENGER_POST : residentRole(agent) === "tinker" ? TINKER_POST : residentRole(agent) === "lorekeeper" ? LOREKEEPER_POST : MAYOR_POST;
       resident.errand = "post";
       resident.mover.direction = "down";
     } else if (announce) {

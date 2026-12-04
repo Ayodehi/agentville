@@ -109,6 +109,8 @@ export const MAYOR_POST = { x: PLAZA.x, y: PLAZA.y - 74 };
 export const MESSENGER_POST = { x: PLAZA.x - 150, y: PLAZA.y + 6 };
 /** The Tinkerer keeps to the road east of the wellspring, where anyone with a problem can find him. */
 export const TINKER_POST = { x: PLAZA.x + 150, y: PLAZA.y + 6 };
+/** The Lorekeeper keeps beside the library door, where the Chronicle is. */
+export const LOREKEEPER_POST = { x: 314 + 72, y: 434 + 46 };
 /** Where he runs to when he carries one out: just inside the stone arch at the west end of the road. */
 export const VILLAGE_GATE = { x: 190, y: PLAZA.y + 6 };
 

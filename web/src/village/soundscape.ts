@@ -9,7 +9,7 @@ import { BUILDINGS, PLAZA, POND } from "./villageData.ts";
 
 export type Channel = "master" | "music" | "ambience" | "effects";
 export type Settings = Record<Channel, number> & { on: boolean };
-export type EffectId = "arrive" | "summon" | "report" | "finish" | "error" | "bell" | "select" | "send" | "letter" | "warp" | "emerge";
+export type EffectId = "arrive" | "summon" | "report" | "finish" | "error" | "bell" | "select" | "send" | "letter" | "warp" | "emerge" | "honour";
 
 interface ManifestSound {
   id: string;
@@ -26,7 +26,7 @@ const CROSSFADE_S = 0.7;
 const MUSIC_GAP_MS = 25_000;
 const MUSIC_FIRST_MS = 3_000;
 /** The least time between two of the same effect. */
-const EFFECT_GAP_MS: Record<EffectId, number> = { arrive: 1500, summon: 700, report: 700, finish: 2500, error: 2500, bell: 3000, select: 60, send: 400, letter: 400, warp: 300, emerge: 300 };
+const EFFECT_GAP_MS: Record<EffectId, number> = { arrive: 1500, summon: 700, report: 700, finish: 2500, error: 2500, bell: 3000, select: 60, send: 400, letter: 400, warp: 300, emerge: 300, honour: 4000 };
 
 /** Where each placed loop is heard from. The crystal hum comes from the tower and the wellspring. */
 function sourcesOf(place: string): Array<{ x: number; y: number }> {
