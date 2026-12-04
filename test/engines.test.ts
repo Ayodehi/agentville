@@ -243,6 +243,21 @@ test("malformed fields are refused before any state is written", () => {
   }
 });
 
+test("a model changed after the quiet sweep removed the villager is there when it returns", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "old-model" },
+    { kind: "turn-start", session: S, prompt: "hi" },
+    { kind: "turn-end", session: S },
+  ]);
+  sweepEngineSessions(state, ledger, now + 10_000, () => 1000);
+  assert.equal(state.agents.has(S), false);
+  applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, model: "new-model" }, now + 10_100);
+  assert.equal(ledger.size, 0);
+  applyEngineEvent(state, ledger, CTX, { kind: "turn-start", session: S, prompt: "again" }, now + 10_200);
+  assert.equal(state.agents.get(S)?.model, "new-model");
+  assert.equal(engineDetails(ledger, S)?.model, "new-model");
+});
+
 test("facts for unknown villagers leave nothing for the sweep to collect", () => {
   for (const fields of [{ kind: "reply", text: "hello" }, { kind: "usage", outputTokens: 3 }, { kind: "resumed" }, { kind: "subagent-stop", agent: "child" }]) {
     const { state, ledger } = replay([{ session: S, ...fields } as EngineEvent]);

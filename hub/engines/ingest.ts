@@ -84,7 +84,12 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
   const id = event.agent ? subagentKey(event.session, event.agent) : event.session;
 
   // Facts without a villager would have no quiet-session sweep to remove them.
-  if (["reply", "usage", "resumed", "subagent-stop"].includes(event.kind) && !state.agents.has(id)) return [];
+  if (["reply", "usage", "resumed", "subagent-stop"].includes(event.kind) && !state.agents.has(id)) {
+    // A model change for a session already seen is kept, since the adapter will not repeat it when the villager returns.
+    const seen = state.sessionEngine.get(event.session);
+    if (event.kind === "usage" && model && !event.agent && seen) seen.model = model;
+    return [];
+  }
 
   // The village and engine a session belongs to are fixed by the first event seen from it.
   if (!state.sessionEnvironment.has(event.session)) state.sessionEnvironment.set(event.session, context.environment);
@@ -94,7 +99,7 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
 
   const facts = factsFor(ledger, id, context.engine);
   if (model) facts.model = model;
-  else if (event.agent) facts.model ??= known.model;
+  else facts.model ??= known.model;
 
   const out: StateMessage[] = [];
   // A model can change mid-session; the villager shows the latest.
