@@ -34,7 +34,7 @@
         display: flex;
         align-items: baseline;
         gap: 1.5rem;
-        padding: 0.7rem 1rem;
+        padding: calc(0.7rem + env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) 0.7rem max(1rem, env(safe-area-inset-left, 0px));
         border-bottom: 3px double var(--gold);
         background: var(--panel);
       }
@@ -150,7 +150,8 @@
       @media (max-width: 559px) {
         h1, #counts { display: none; }
         main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
-        main > section:first-child { max-height: 38dvh; }
+        /* Older browsers have no dvh and drop that line, keeping the vh. */
+        main > section:first-child { max-height: 38vh; max-height: 38dvh; }
         section + section { border-left: 0; border-top: 3px double var(--gold); }
         .item { padding-left: max(0.8rem, env(safe-area-inset-left, 0px)); }
         #talk { width: 100%; border-left: 0; }

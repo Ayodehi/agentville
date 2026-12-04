@@ -3,7 +3,7 @@
 import * as Phaser from "phaser";
 import { CELL_H, CELL_W, type CharacterManifest } from "../../../shared/characters.ts";
 import { addAmbient } from "./ambient.ts";
-import { DOUBLE_TAP_MS, Gesture, isDoubleTap, pinchStep, type Tap, type Touches } from "./pinch.ts";
+import { DOUBLE_TAP_MS, Gesture, pinchStep, tapSlop, type Touches } from "./pinch.ts";
 import { createPlaceholderMap, MAP_TEXTURE } from "./placeholderMap.ts";
 import { Residents, characterTexture } from "./residents.ts";
 import { BUILDINGS, MAP_IMAGE, WORLD, doorOf } from "./villageData.ts";
@@ -35,9 +35,7 @@ export class VillageScene extends Phaser.Scene {
   private pinching: Touches | null = null;
   /** True when a finger dropped out of the pinch: the next two-finger step starts afresh rather than from where they were. */
   private pinchStale = false;
-  /** The last tap on a touch screen, to tell a double tap. */
-  private lastTap: Tap | null = null;
-  /** Whether a lift can be a tap, or ends a pinch. */
+  /** Whether a lift is a tap, a double tap, or the end of a pinch. */
   private gesture = new Gesture();
   /** A touch tap on empty ground waits out the double-tap window before it lets go of the selection. */
   private pendingDeselect: Phaser.Time.TimerEvent | null = null;
@@ -172,30 +170,26 @@ export class VillageScene extends Phaser.Scene {
 
     // A press and release without moving is a click on a resident (or on nothing).
     this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      const lift = this.gesture.lift(
+        { touch: pointer.wasTouch, canceled: pointer.wasCanceled, downX: pointer.downX, downY: pointer.downY, upX: pointer.upX, upY: pointer.upY, at: pointer.upTime },
+        this.pinching !== null,
+      );
       // Lifting the fingers after a pinch is not a tap. Phaser can mark both fingers up before either
       // event is sent, so this is decided by the gesture as a whole, not by what is still down.
-      if (!this.gesture.mayTap() || this.pinching !== null) {
+      if (lift === "pinch") {
         if (!this.input.pointer1.isDown && !this.input.pointer2?.isDown) this.pinching = null;
         this.pinchStale = true;
         return;
       }
-      // The system took the touch (a swipe from the edge, an incoming call): Phaser ends it as an up, but it is no tap.
-      if (pointer.wasCanceled) return;
-      if (Math.hypot(pointer.upX - pointer.downX, pointer.upY - pointer.downY) > 5) return;
+      if (lift === "nothing") return;
       // Double tap: in on that spot, or back out to the whole village when already well in.
-      if (pointer.wasTouch) {
-        const tap = { at: pointer.upTime, x: pointer.upX, y: pointer.upY };
-        if (isDoubleTap(this.lastTap, tap)) {
-          this.lastTap = null;
-          this.pendingDeselect?.remove();
-          this.pendingDeselect = null;
-          this.letGo();
-          // Back out once well in; MAX_ZOOM caps how far in "well in" can be on a big screen.
-          if (camera.zoom >= Math.min(this.minZoom * 2.5, MAX_ZOOM)) this.fitToScreen(true);
-          else this.zoomAt(tap.x, tap.y, camera.zoom * 2);
-          return;
-        }
-        this.lastTap = tap;
+      if (lift === "double-tap") {
+        this.cancelPendingDeselect();
+        this.letGo();
+        // Back out once well in; MAX_ZOOM caps how far in "well in" can be on a big screen.
+        if (camera.zoom >= Math.min(this.minZoom * 2.5, MAX_ZOOM)) this.fitToScreen(true);
+        else this.zoomAt(pointer.upX, pointer.upY, camera.zoom * 2);
+        return;
       }
       const at = camera.getWorldPoint(pointer.upX, pointer.upY);
       const picked = this.residents?.pick(at.x, at.y) ?? null;
@@ -236,7 +230,7 @@ export class VillageScene extends Phaser.Scene {
       if (this.pinching !== null) this.pinchStale = true;
       // The finger left on the glass after a pinch does not drag until it is lifted too.
       if (!pointer.isDown || this.pinching !== null) return;
-      if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) > 5) this.letGo();
+      if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) > tapSlop(pointer.wasTouch)) this.letGo();
       camera.scrollX -= (pointer.x - pointer.prevPosition.x) / camera.zoom;
       camera.scrollY -= (pointer.y - pointer.prevPosition.y) / camera.zoom;
     });
@@ -331,10 +325,9 @@ export class VillageScene extends Phaser.Scene {
     return { x: camera.midPoint.x, y: camera.midPoint.y, zoom: camera.zoom, minZoom: this.minZoom };
   }
 
-  /** Zoom in (above 1) or out about the middle of the view, for the on-screen buttons. */
+  /** Zoom in (above 1) or out about the middle of the view, for the on-screen buttons. Like the + and - keys, it keeps following. */
   zoomBy(factor: number): void {
     const camera = this.cameras.main;
-    this.letGo();
     this.zoomAt(camera.width / 2, camera.height / 2, camera.zoom * factor);
   }
 

@@ -308,15 +308,17 @@ narrow.addEventListener("change", () => {
   requestAnimationFrame(() => (panelsEl.scrollTop = panelScroll[shownLayout]));
 });
 
+/** Under 1100px a resident's dialogue comes first in the list: show it from the top, now and after the next fold or unfold. */
+function showPanelsFromTop(): void {
+  panelScroll.narrow = 0;
+  panelScroll.wide = 0;
+  if (window.matchMedia("(max-width: 1099px)").matches) panelsEl.scrollTop = 0;
+}
+
 function select(id: string | null, moveCamera: boolean): void {
   // A choice made here wins over a tap on the map that was still waiting to deselect.
   scene()?.cancelPendingDeselect();
-  // Under 1100px a new resident's dialogue comes first, so it opens at the top, now or after the next fold or unfold.
-  if (id !== selected) {
-    panelScroll.narrow = 0;
-    panelScroll.wide = 0;
-    if (window.matchMedia("(max-width: 1099px)").matches) panelsEl.scrollTop = 0;
-  }
+  if (id !== selected) showPanelsFromTop();
   if (id !== selected) details = null;
   if (id !== selected) history = [];
   if (id !== selected && id !== null) sound.play("select");
@@ -333,6 +335,8 @@ waitingEl.addEventListener("click", () => {
   waitingEl.blur();
   const waitingIds = [...agents.values()].filter((agent) => agent.status === "waiting").sort((a, b) => a.startedAt - b.startedAt).map((agent) => agent.id);
   select(cycle(waitingIds, selected), true);
+  // The only one waiting may be selected already, with its list scrolled down: its question is still what the button promises.
+  showPanelsFromTop();
 });
 const backEl = document.getElementById("back")!;
 backEl.addEventListener("click", () => {
@@ -518,6 +522,8 @@ const sayToHub = connectHub(
   },
   (connected) => {
     statusEl.textContent = connected ? "Hub connected" : "Hub disconnected. Retrying...";
+    // On a phone the words give way to a dot; the title keeps them for a long press and for a screen reader.
+    statusEl.title = statusEl.textContent;
     statusEl.className = connected ? "up" : "down";
     if (connected) announceNotices();
   },

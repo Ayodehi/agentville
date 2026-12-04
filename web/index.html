@@ -359,10 +359,11 @@
           height: var(--top); align-items: center; gap: 0.9rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: none;
           padding: calc(0.3rem + env(safe-area-inset-top, 0px)) max(0.8rem, env(safe-area-inset-right, 0px)) 0.3rem max(0.8rem, env(safe-area-inset-left, 0px));
         }
-        header button, header a { min-height: 44px; display: inline-flex; align-items: center; }
+        /* Border and padding count towards the 44px, or a bordered link outgrows the header and is clipped. */
+        header button, header a { box-sizing: border-box; min-height: 44px; display: inline-flex; align-items: center; }
         #waiting { padding: 0 0.7rem; border: 1px solid #ff6b5e; border-radius: 6px; background: rgba(255, 107, 94, 0.12); }
         #game { touch-action: none; }
-        /* Keyboard help is for keyboards; the placeholder note would cover the list. */
+        /* The placeholder note would cover the list. */
         #placeholder { display: none; }
         #panels {
           position: fixed; z-index: 1; box-sizing: border-box;
@@ -379,13 +380,13 @@
         .member, .fold { min-height: 44px; }
         .member { padding: 0.35rem 0.5rem; margin-bottom: 0.2rem; }
         .speak input, .speak button, .ask button, .ask input[type="text"], .proposal button, .issue button, .manage button, .settings-link, #settings button, #mute, #empty-close { min-height: 44px; }
-        /* Smaller than 16px and iOS zooms the whole page into the field. */
         /* 16px or more, or iOS zooms the page into the field. */
         .speak input, .ask input[type="text"], .proposal textarea, .rename, #settings select, #settings input[type="text"], #settings input[type="number"] { font-size: 16px; }
         /* The note for a first run sits over the panel, not under it. */
         #empty { z-index: 3; }
-        /* The hub's state stays in sight when the header scrolls sideways: "disconnected" matters most when someone waits. */
-        #status { position: sticky; right: 0; order: 99; padding-left: 0.4rem; background: var(--panel); }
+        /* The hub's state stays in sight when the header scrolls sideways: "disconnected" matters most when someone waits.
+           Its background is the header's colour made opaque, with a soft left edge, so what scrolls under it does not show through. */
+        #status { position: sticky; right: 0; order: 99; padding-left: 0.4rem; background: #1f1b33; box-shadow: -0.5rem 0 0.5rem #1f1b33; }
         .asking { max-height: none; }
         .ask .option { min-height: 44px; align-items: center; }
         .renamable, dd.project { cursor: pointer; }
@@ -398,6 +399,8 @@
         #game { inset: var(--top) var(--side) 0 0; }
         #panels { top: var(--top); right: 0; bottom: 0; width: var(--side); background: var(--bg); border-left: 3px double var(--gold); }
         #panels .party { order: 0; max-height: 14rem; overflow-y: auto; }
+        /* With nobody selected the party is the only window: let it have the panel. */
+        body:not(.selecting) #panels .party { max-height: none; }
       }
       /* A phone's own screen, or a foldable's cover screen: who needs you first, the map as a strip above. */
       @media (max-width: 559px) {
@@ -407,6 +410,8 @@
         #status::before { content: "\25CF"; font-size: 0.9rem; }
         #game { inset: var(--top) 0 auto 0; height: var(--strip); }
         #panels { top: calc(var(--top) + var(--strip)); left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 3px double var(--gold); }
+        /* The list fills the screen under the strip, and the help line would cover it; the keys still work. */
+        #hint { display: none; }
         .member .who strong { font-size: 0.95rem; }
         .member .who span { font-size: 0.82rem; }
       }

@@ -51,6 +51,24 @@ export function isDoubleTap(first: Tap | null, second: Tap): boolean {
   return first !== null && second.at - first.at <= DOUBLE_TAP_MS && Math.hypot(second.x - first.x, second.y - first.y) <= 40;
 }
 
+/** How far a press may wander and still be a tap. A finger wobbles more than a mouse: browsers allow it 10px to 15px. */
+export const tapSlop = (touch: boolean): number => (touch ? 12 : 5);
+
+/** A finger or a mouse button coming up, as Phaser reports it. */
+export interface Release {
+  touch: boolean;
+  /** The system took the touch (a swipe from the edge, an incoming call): Phaser ends it as an up. */
+  canceled: boolean;
+  downX: number;
+  downY: number;
+  upX: number;
+  upY: number;
+  at: number;
+}
+
+/** What a release amounts to: the end of a pinch, nothing, the second of a double tap, or a tap. */
+export type Lift = "pinch" | "nothing" | "double-tap" | "tap";
+
 /**
  * Tells a tap from the end of a pinch. A gesture with a second finger in it is
  * a pinch until a finger next goes down alone, so no lift in it is a tap: when
@@ -59,14 +77,27 @@ export function isDoubleTap(first: Tap | null, second: Tap): boolean {
  */
 export class Gesture {
   private multi = false;
+  /** The last tap on a touch screen, to tell a double tap. */
+  private lastTap: Tap | null = null;
   /** A finger went down; `down` counts the fingers down now, this one included. */
   down(down: number): void {
     if (down >= 2) this.multi = true;
     else if (down === 1) this.multi = false;
   }
-  /** Whether a finger lifting now can be a tap. */
-  mayTap(): boolean {
-    return !this.multi;
+  /** A finger or button came up; `pinching` says whether two fingers were still being followed. */
+  lift(release: Release, pinching: boolean): Lift {
+    if (this.multi || pinching) return "pinch";
+    if (release.canceled) return "nothing";
+    if (Math.hypot(release.upX - release.downX, release.upY - release.downY) > tapSlop(release.touch)) return "nothing";
+    // Only fingers double tap: a mouse has the wheel.
+    if (!release.touch) return "tap";
+    const tap = { at: release.at, x: release.upX, y: release.upY };
+    if (isDoubleTap(this.lastTap, tap)) {
+      this.lastTap = null;
+      return "double-tap";
+    }
+    this.lastTap = tap;
+    return "tap";
   }
 }
 

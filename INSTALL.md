@@ -94,10 +94,13 @@ map's place and zoom, and anything half-typed.
 
 A phone reaches the village through LAN view, which another change adds (the
 hub otherwise listens on this machine only); until then this layout is what a
-narrow browser window gets. Pinch to zoom, drag to look around. Under 1100px
-the buttons are at least 44px tall. Add to Home Screen gives the village its
-own icon (whether it opens full screen depends on the browser and on https);
-nothing is cached for offline use, so it shows only what the hub sends.
+narrow browser window gets. Pinch to zoom, drag to look around; double tap to
+zoom in on a spot, or back out when already well in, and on a touch screen
+there are +, - and Fit buttons over the map. Under 1100px the buttons are at
+least 44px tall. Add to Home Screen gives the village its own icon; on an
+iPhone it opens full screen and keeps the view access the browser had (tried
+on an iPhone). Nothing is cached for offline use, so it shows only what the
+hub sends.
 
 ## 4. Optional: more than one environment
 

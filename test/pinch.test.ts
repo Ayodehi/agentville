@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Gesture, isDoubleTap, pinchStep } from "../web/src/village/pinch.ts";
+import { Gesture, isDoubleTap, pinchStep, tapSlop, type Release } from "../web/src/village/pinch.ts";
 
 test("spreading two fingers to twice the distance doubles the zoom, about the point between them", () => {
   const step = pinchStep({ ax: 100, ay: 200, bx: 200, by: 200 }, { ax: 50, ay: 200, bx: 250, by: 200 }, 1.5);
@@ -41,42 +41,73 @@ test("a double tap is two taps close together in time and place", () => {
   assert.equal(isDoubleTap(null, { at: 1100, x: 100, y: 100 }), false);
 });
 
+/** A press and release at one spot, by a finger unless said otherwise. */
+const release = (at: number, x: number, y: number, more: Partial<Release> = {}): Release => ({ touch: true, canceled: false, downX: x, downY: y, upX: x, upY: y, at, ...more });
+
 test("lifting both fingers of a pinch in one event is never a tap, whatever Phaser says is still down", () => {
   const g = new Gesture();
   g.down(1);
   g.down(2);
   // Phaser marks both pointers up before dispatching, so both POINTER_UPs see nothing down.
-  assert.equal(g.mayTap(), false);
-  assert.equal(g.mayTap(), false);
+  assert.equal(g.lift(release(500, 100, 100), false), "pinch");
+  assert.equal(g.lift(release(500, 200, 100), false), "pinch");
 });
 
 test("a pinch with one finger held still, then lifted, is not a tap", () => {
   const g = new Gesture();
   g.down(1); // the anchored finger
   g.down(2); // the moving one
-  assert.equal(g.mayTap(), false); // moving finger up
-  assert.equal(g.mayTap(), false); // anchored finger up, moved under 5px
+  assert.equal(g.lift(release(500, 200, 100), true), "pinch"); // moving finger up
+  assert.equal(g.lift(release(700, 100, 100), true), "pinch"); // anchored finger up, moved under the slop
 });
 
 test("the next single finger after a pinch starts a fresh gesture that can tap", () => {
   const g = new Gesture();
   g.down(1);
   g.down(2);
+  g.lift(release(500, 100, 100), true);
+  g.lift(release(500, 200, 100), true);
   g.down(1);
-  assert.equal(g.mayTap(), true);
+  assert.equal(g.lift(release(900, 150, 150), false), "tap");
 });
 
 test("a plain tap is a tap", () => {
   const g = new Gesture();
   g.down(1);
-  assert.equal(g.mayTap(), true);
+  assert.equal(g.lift(release(500, 100, 100), false), "tap");
 });
 
-test("a mouse press after a pinch starts a fresh gesture that can click", () => {
+test("a touch the system took is no tap", () => {
   const g = new Gesture();
   g.down(1);
-  g.down(2);
-  g.down(1); // the scene reports a mouse press as one finger
-  assert.equal(g.mayTap(), true);
+  assert.equal(g.lift(release(500, 100, 100, { canceled: true }), false), "nothing");
 });
 
+test("a finger may wobble further than a mouse and still tap", () => {
+  const wobble = { downX: 100, downY: 100, upX: 105, upY: 105 }; // about 7px
+  const g = new Gesture();
+  g.down(1);
+  assert.equal(g.lift(release(500, 100, 100, wobble), false), "tap");
+  g.down(1);
+  assert.equal(g.lift(release(900, 100, 100, { ...wobble, touch: false }), false), "nothing");
+  assert.equal(g.lift(release(1300, 100, 100, { downX: 100, downY: 100, upX: 110, upY: 110 }), false), "nothing"); // about 14px, a drag
+  assert.ok(tapSlop(true) > tapSlop(false));
+});
+
+test("two taps close together are a double tap, and the next tap starts over", () => {
+  const g = new Gesture();
+  g.down(1);
+  assert.equal(g.lift(release(1000, 100, 100), false), "tap");
+  g.down(1);
+  assert.equal(g.lift(release(1200, 110, 105), false), "double-tap");
+  g.down(1);
+  assert.equal(g.lift(release(1400, 110, 105), false), "tap");
+});
+
+test("a mouse never double taps: a second click soon after is a plain click", () => {
+  const g = new Gesture();
+  g.down(1); // the scene reports a mouse press as one finger
+  assert.equal(g.lift(release(1000, 100, 100, { touch: false }), false), "tap");
+  g.down(1);
+  assert.equal(g.lift(release(1100, 100, 100, { touch: false }), false), "tap");
+});
