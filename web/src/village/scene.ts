@@ -38,7 +38,7 @@ export class VillageScene extends Phaser.Scene {
   /** Whether a lift is a tap, a double tap, or the end of a pinch. */
   private gesture = new Gesture();
   /** A touch tap on empty ground waits out the double-tap window before it lets go of the selection. */
-  private pendingDeselect: Phaser.Time.TimerEvent | null = null;
+  private pendingPick: Phaser.Time.TimerEvent | null = null;
   /** The world point in the middle of the view at the last frame, kept through a change of window size. */
   private centre = { x: 0, y: 0 };
   private keys?: Record<"up" | "down" | "left" | "right" | "w" | "a" | "s" | "d", Phaser.Input.Keyboard.Key>;
@@ -184,7 +184,7 @@ export class VillageScene extends Phaser.Scene {
       if (lift === "nothing") return;
       // Double tap: in on that spot, or back out to the whole village when already well in.
       if (lift === "double-tap") {
-        this.cancelPendingDeselect();
+        this.cancelPendingPick();
         this.letGo();
         // Back out once well in; MAX_ZOOM caps how far in "well in" can be on a big screen.
         if (camera.zoom >= Math.min(this.minZoom * 2.5, MAX_ZOOM)) this.fitToScreen(true);
@@ -195,17 +195,17 @@ export class VillageScene extends Phaser.Scene {
       const picked = this.residents?.pick(at.x, at.y) ?? null;
       // With no hover on a touch screen, tapping a building shows its name.
       if (pointer.wasTouch && picked === null) this.showLabelAt(pointer.upX, pointer.upY);
-      // A tap on empty ground may be the first of a double tap to zoom: wait it out before
-      // letting go of the selection, so a half-typed reply is not lost to a zoom.
-      if (pointer.wasTouch && picked === null) {
-        this.pendingDeselect?.remove();
-        this.pendingDeselect = this.time.delayedCall(DOUBLE_TAP_MS, () => {
-          this.pendingDeselect = null;
-          this.onPick?.(null);
+      // A tap may be the first of a double tap to zoom: wait it out before changing the selection
+      // (picking another resident clears the reply), so a half-typed reply is not lost to a zoom.
+      if (pointer.wasTouch) {
+        this.pendingPick?.remove();
+        this.pendingPick = this.time.delayedCall(DOUBLE_TAP_MS, () => {
+          this.pendingPick = null;
+          this.onPick?.(picked);
         });
         return;
       }
-      this.cancelPendingDeselect();
+      this.cancelPendingPick();
       this.onPick?.(picked);
     });
 
@@ -270,10 +270,10 @@ export class VillageScene extends Phaser.Scene {
     if (reset) camera.centerOn(WORLD.width / 2, WORLD.height / 2);
   }
 
-  /** A choice made since a tap on empty ground wins over that tap's waiting deselect. */
-  cancelPendingDeselect(): void {
-    this.pendingDeselect?.remove();
-    this.pendingDeselect = null;
+  /** A choice made since a tap on the map wins over that tap's waiting pick or deselect. */
+  cancelPendingPick(): void {
+    this.pendingPick?.remove();
+    this.pendingPick = null;
   }
 
   /** Stop following, and stop any zoom still easing in from follow(), so a zoom by hand is not overwritten. */

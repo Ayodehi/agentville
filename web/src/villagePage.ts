@@ -316,8 +316,8 @@ function showPanelsFromTop(): void {
 }
 
 function select(id: string | null, moveCamera: boolean): void {
-  // A choice made here wins over a tap on the map that was still waiting to deselect.
-  scene()?.cancelPendingDeselect();
+  // A choice made here wins over a tap on the map that was still waiting to pick or deselect.
+  scene()?.cancelPendingPick();
   if (id !== selected) showPanelsFromTop();
   if (id !== selected) details = null;
   if (id !== selected) history = [];
