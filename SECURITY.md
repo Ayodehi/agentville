@@ -60,15 +60,21 @@ answers, approves, sends, renames or changes a setting, the hook endpoints,
 the tool servers and the Settings panel, whatever key it carries: the pairing
 key is never accepted from another machine. The view key reaches a screen in
 the link `npm run view` prints and is kept there as a cookie the page's
-scripts cannot read and other sites' pages cannot send. Browsers do not keep
+scripts cannot read. It is SameSite=Lax, so another site's page cannot send it
+with its own requests, though a link that opens a village page goes with it;
+such a page can only show the village, since a viewer can only read. Browsers do not keep
 cookies apart by port, so for its 30 days the cookie also goes to any other
 web service on this machine that the screen visits by the same address;
 `npm run view -- --new` replaces the key, which ends it. Paths are judged
 exactly as they are served: anything that would mean something else once
-decoded (encoded dots or slashes, backslashes, dot segments) is refused, and
-of Vite's files outside `web/` only the `shared/` and `node_modules/` folders
-the page imports from can be read. Messages from another screen's live
-connection are ignored. The machine must be
+decoded (encoded dots or slashes, backslashes, dot segments, control
+characters) is refused, the only queries taken are the ones the page sends,
+and of Vite's files outside `web/` only the `shared/` and `node_modules/`
+folders the page imports from can be read. A viewer is served Vite's client
+script like any page, which holds the token Vite uses for its own reload
+socket; that socket is open to this machine only. Messages from another
+screen's live connection are ignored, at most 16 screens watch at once, and
+one that stops reading is let go. The machine must be
 addressed by one of its own addresses, or a name you listed, so a page using
 DNS rebinding is refused. Without `AGENTVILLE_LAN=1` none of this applies and
 the hub listens on `127.0.0.1` only.

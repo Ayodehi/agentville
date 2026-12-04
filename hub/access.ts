@@ -55,7 +55,11 @@ export function loadViewKey(file = VIEW_KEY_FILE, fresh = false): string {
   if (!fresh) {
     try {
       const kept = readFileSync(file, "utf8").trim();
-      if (/^[a-f0-9]{48}$/.test(kept)) return kept;
+      if (/^[a-f0-9]{48}$/.test(kept)) {
+        // A key written by hand, or by an older version, may be readable by others: it is made private again.
+        chmodSync(file, 0o600);
+        return kept;
+      }
     } catch {
       // none yet
     }
@@ -116,7 +120,9 @@ const VIEWER_FILES: RegExp[] = [
 ];
 /** Vite queries that hand over a file as text or a URL, rather than as the module the page imports. */
 const VIEWER_REFUSED_QUERIES = ["raw", "url", "inline", "worker", "sharedworker", "worker_file", "direct", "html-proxy"];
-const VIEWER_REFUSED_QUERY_TEXT = new RegExp(`(^|[?&])(${VIEWER_REFUSED_QUERIES.join("|")})(?=[=&?#]|$)`, "i");
+const VIEWER_REFUSED_QUERY_TEXT = new RegExp(`(^|[?&])(${VIEWER_REFUSED_QUERIES.join("|")})\\b`, "i");
+/** Every query a viewer's page sends, and nothing else: import, v=<hash> and t=<time>, in any order. */
+const VIEWER_QUERY = /^(?:(?:import|v=[\w.-]{1,64}|t=\d{1,16})(?:&(?!$)|$))+$/;
 
 /**
  * Whether a viewer may read this path. `path` is exactly what will be served,
@@ -128,11 +134,16 @@ const VIEWER_REFUSED_QUERY_TEXT = new RegExp(`(^|[?&])(${VIEWER_REFUSED_QUERIES.
 export function viewerMayRead(method: string | undefined, path: string, query: URLSearchParams = new URLSearchParams(), fsRoots: string[] = [], rawQuery = ""): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
   if (path.startsWith("//") || path.startsWith("/__") || path.includes("\\") || /%(2e|2f|5c)/i.test(path)) return false;
+  // Control characters, encoded or not, and a % that starts no escape: nothing the page asks for has them, and
+  // Vite would decode them into its own log (terminal escape sequences included).
+  if (/[\x00-\x1f\x7f]|%(?:[01][0-9a-f]|7f)|%(?![0-9a-f]{2})/i.test(path)) return false;
   if (path.split("/").some((segment) => segment === "." || segment === "..")) return false;
   if (VIEWER_REFUSED_QUERIES.some((name) => query.has(name))) return false;
   // Vite looks for these anywhere in the query, after a second ? as well, so the raw text is checked the same way.
   // A viewer's page never sends a second ? or a #, so either is refused outright.
   if (/[?#]/.test(rawQuery) || VIEWER_REFUSED_QUERY_TEXT.test(rawQuery)) return false;
+  // And beyond that, only the queries the page itself sends: ?import, Vite's ?v=<hash> and ?t=<time>.
+  if (rawQuery && !VIEWER_QUERY.test(rawQuery)) return false;
   if (VIEWER_API.some((pattern) => pattern.test(path))) return method === "GET";
   if (path.startsWith("/@fs/")) {
     // The browser sends the folder's name percent-encoded (a space as %20); the roots are plain paths. Encoded dots,

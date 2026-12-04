@@ -207,11 +207,26 @@ test("Vite's query words are refused wherever they sit, and a viewer target has 
     assert.equal(decide(request("GET", target)), "deny", target);
   }
   assert.equal(decide(request("GET", "/src/key.ts?import&t=123")), "read");
-  assert.equal(decide(request("GET", "/src/key.ts?rawish=1")), "read");
+  // Not a Vite word, but not a query the page sends either.
+  assert.equal(decide(request("GET", "/src/key.ts?rawish=1")), "deny");
 });
 
 test("the live connection takes no query", () => {
   assert.equal(decide(request("GET", "/ws?x=1", { upgrade: true })), "deny");
   assert.equal(decide(request("GET", "/ws", { upgrade: true })), "read");
+});
+
+test("a viewer's query is only one the page sends: import, v=<hash>, t=<time>", () => {
+  for (const ok of ["/src/villagePage.ts?import", "/node_modules/.vite/deps/phaser.js?v=1a2b3c4d", "/src/villagePage.ts?t=1796340000000", "/src/x.ts?import&t=1796340000000"]) {
+    assert.equal(decide(request("GET", ok)), "read", ok);
+  }
+  for (const bad of ["/src/villagePage.ts?a=%1b%5b1A%1b%5b2KFAKE%20LINE.x", "/src/x.ts?raw.x", "/src/x.ts?inline.x", "/src/x.ts?worker_file.x&type=module", "/src/x.ts?import&raw.x", "/src/x.ts?a.x", "/src/x.ts?import&", "/src/x.ts?v=", "/src/x.ts?lang.ts"]) {
+    assert.equal(decide(request("GET", bad)), "deny", bad);
+  }
+});
+
+test("control characters and stray % in a viewer's path are refused", () => {
+  for (const bad of ["/src/%1bx.ts", "/src/%7fx.ts", "/src/%0ax.ts", "/src/%zz.ts", "/src/a%.ts"]) assert.equal(decide(request("GET", bad)), "deny", bad);
+  assert.equal(decide(request("GET", "/agents/s1%3Aa1/details")), "read");
 });
 
