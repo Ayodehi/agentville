@@ -193,6 +193,14 @@ Claude Code sessions --hooks--> Hub --WebSocket--> Village page (browser)
 - [x] Waiting on background work - `shared/background.ts`: `Agent.background` kept from PostToolUse (`backgroundTaskId`, a monitor's `taskId`, `async_launched`, a wake-up's `scheduledFor`) and cleared by the task notice (a prompt with `<status>`), a stop call, or a new process; the page derives "watching" (idle with live background work): place by the work's kind, hourglass, violet gem; residents see it in `village_state`; the manager's judge has a "waiting" kind that never nudges
 - [x] The village survives a hub restart - `hub/stateFile.ts`: agents (not residents, no tools in flight), who is waiting and since when, kept in `data/village.json` and restored if under ten minutes old; `hooks/ask.sh` re-posts a question whose connection the hub dropped
 - [x] Notifications from the page - the hub sends a `notice` to pages that registered as notifiers (`tell` in `hub/index.ts`); clicking one opens the village at the villager; macOS (`osascript`) only when no page will show it
+- [x] The Chronicle: stats, levels and achievements - `shared/stats.ts` (facts added to a book: lifetime, days, projects, buildings, visits; streak; records), `shared/levels.ts` (experience weights, level curve, building steps), `shared/achievements.ts` (achievements and visit titles as data), `shared/chronicle.ts` (the view), `shared/places.ts` (tool and activity to building, shared with the page)
+  - `hub/statsFacts.ts` turns hook events into facts where the raw tool name is known; `hub/statsStore.ts` keeps `<config dir>/agentville/stats.json`, written when changed (draft, then rename) and backfilled once from the journal
+  - waits, mail, answers from the village, tokens (the transcript read after each turn, and at session end), crowd and mended issues are counted in `hub/index.ts` (`count`, `countFor`, `countUpkeep`); what is earned is a feed item of kind `honour`
+  - page: `web/src/village/chronicle.ts` (window, `C`), "This visit" in the status window, `honour` emote and cue, building pips on labels; `GET /environments/<id>/stats`
+- [x] The Lorekeeper, the fourth permanent resident: keeper of the Chronicle - `hub/lorekeeper.ts`
+  - per environment: `"lorekeeper": { "enabled": true, "model": "...", "daily": false }`; his own tool server (`/lorekeeper`: `chronicle_totals`, `chronicle_days`, `chronicle_records`, `chronicle_achievements`, `village_state`, `journal_read`), launched with `ownToolsOnly` (no built-in tools)
+  - optional daily entry, kept in `lorekeeper/entries.json` (last 60), shown at the top of the Chronicle
+  - borrows the scribe's portrait until he has his own
 - [ ] Tasks: active hours, drafting from what a run finds, delivery by the Messenger; more residents; acting outside the village
 
 ## Later

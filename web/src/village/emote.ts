@@ -2,7 +2,7 @@
 
 import * as Phaser from "phaser";
 
-export type EmoteKind = "thinking" | "waiting" | "watching" | "finished" | "error" | "mail";
+export type EmoteKind = "thinking" | "waiting" | "watching" | "finished" | "error" | "mail" | "honour";
 
 const LOOK: Record<EmoteKind, { text: string; color: string }> = {
   thinking: { text: "…", color: "#f2e9d0" },
@@ -12,6 +12,8 @@ const LOOK: Record<EmoteKind, { text: string; color: string }> = {
   finished: { text: "✓", color: "#7ee08a" },
   error: { text: "✗", color: "#ff6b5e" },
   mail: { text: "✉", color: "#ffd76a" },
+  // Something earned in the Chronicle.
+  honour: { text: "★", color: "#ffd76a" },
 };
 
 export class Emote {

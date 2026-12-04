@@ -2,7 +2,7 @@
 // state it is handed, like state.ts, so adapters can be tested by replaying
 // fixtures through it.
 
-import { applyEvent, resume, subagentKey, type HubState } from "../state.ts";
+import { applyEvent, resume, subagentKey, type HubState, type HookEvent } from "../state.ts";
 import type { AgentDetails, StateMessage } from "../../shared/events.ts";
 import { clip } from "../../shared/describe.ts";
 import { toHookEvent } from "./lower.ts";
@@ -46,7 +46,8 @@ export function engineDetails(ledger: EngineLedger, id: string): AgentDetails | 
 }
 
 /** Apply one normalized event. Returns what changed, to be broadcast. */
-export function applyEngineEvent(state: HubState, ledger: EngineLedger, context: EngineContext, event: EngineEvent, now: number): StateMessage[] {
+/** `seen` is handed each hook-shaped event after it has been applied, for whoever counts them. */
+export function applyEngineEvent(state: HubState, ledger: EngineLedger, context: EngineContext, event: EngineEvent, now: number, seen?: (hook: HookEvent, now: number) => void): StateMessage[] {
   if (!event || typeof event.session !== "string" || !PLAIN.test(event.session)) return [];
   if (event.agent !== undefined && !(typeof event.agent === "string" && PLAIN.test(event.agent))) return [];
   const id = event.agent ? subagentKey(event.session, event.agent) : event.session;
@@ -94,6 +95,7 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
   if (hook) {
     const meta = event.kind === "subagent-start" ? { ...(event.description ? { description: event.description } : {}), ...(event.type ? { agentType: event.type } : {}) } : undefined;
     out.push(...applyEvent(state, hook, now, meta));
+    seen?.(hook, now);
     if (event.kind === "subagent-start") factsFor(ledger, id, context.engine).model ??= known.model;
     if (event.kind === "session-end") for (const key of [...ledger.keys()]) if (key === event.session || key.startsWith(`${event.session}:`)) ledger.delete(key);
   } else if (modelChanged && agent && !out.some((message) => message.type === "agent-upsert" && message.agent.id === id)) {

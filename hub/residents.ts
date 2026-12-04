@@ -180,6 +180,8 @@ export interface Launch {
   extraTools?: string[];
   /** Leave out the tool that fetches arbitrary web pages. */
   noFetch?: boolean;
+  /** No built-in tools at all (no files, no web): only its own tool server. */
+  ownToolsOnly?: boolean;
   /** What its tool server is called, when it is not the Mayor's. */
   server?: string;
   // Permission rules for what it may not read even inside its folders: Read(...) patterns for files that hold secrets.
@@ -193,7 +195,7 @@ export interface Launch {
  * exist, and anything that would ask permission is refused.
  */
 export function launchArgs(launch: Launch): string[] {
-  const tools = launch.toolsUrl ? READ_TOOLS.filter((tool) => !(launch.noFetch && tool === "WebFetch")) : [];
+  const tools = launch.toolsUrl && !launch.ownToolsOnly ? READ_TOOLS.filter((tool) => !(launch.noFetch && tool === "WebFetch")) : [];
   const server = launch.server ?? TOOL_SERVER;
   const allowed = [...tools, ...(launch.toolsUrl ? [`mcp__${server}`] : []), ...(launch.extraTools ?? [])];
   const servers = launch.toolsUrl ? { [server]: { type: "http", url: launch.toolsUrl } } : {};
@@ -1171,4 +1173,4 @@ const OWN_TOOL_TEXT: Record<string, string> = {
 };
 
 export const mayorId = (environmentId: string): string => `mayor:${environmentId}`;
-export const isResidentId = (id: string): boolean => id.startsWith("mayor:") || id.startsWith("messenger:") || id.startsWith("tinker:");
+export const isResidentId = (id: string): boolean => id.startsWith("mayor:") || id.startsWith("messenger:") || id.startsWith("tinker:") || id.startsWith("lorekeeper:");

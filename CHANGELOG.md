@@ -7,6 +7,36 @@ Notable changes to Agentville. The format follows
 
 ### Added
 
+- The Chronicle: stats, levels and achievements. The hub now counts what the
+  village does and keeps it, per environment, in
+  `<config dir>/agentville/stats.json` (numbers and folder paths only).
+  - Counted for the village, for each day, for each project, for each building
+    and for each villager's visit: prompts, turns finished (and those that ran
+    tests), tool calls by the building they belong to, failures, helpers,
+    waits on you and how quickly they were answered, background work, mail,
+    time in turns, and tokens written.
+  - A "Chronicle" window (header, or `C`): the village's level and run of
+    days, the last thirty days as a chart, today beside the lifetime totals,
+    records, projects, buildings, and every achievement with its tiers and
+    how far along the next one is.
+  - Experience and levels for the village and each project. Experience is
+    given for outcomes (a finished turn, a helper's report, a quick answer,
+    turning up day after day), never for tool calls or tokens. Buildings level
+    up with the work done there, shown as pips on their labels.
+  - Twenty-two achievements with tiers, and titles a villager can earn during
+    one visit. Earning one shows a star over the villager, a line in the town
+    crier and the record, and a sound cue (`honour`) once you have generated
+    it. No desktop notification.
+  - A villager's status window gains "This visit".
+  - A new Chronicle starts with what the village record holds of the last
+    thirty days (prompts, turns, failures, helpers, waits; not buildings,
+    projects or tokens).
+- The Lorekeeper, a fourth permanent resident, off until switched on in
+  Settings. He keeps to the library and answers questions about the
+  Chronicle in plain words. He only reads: the counting is plain code and
+  works without him, and he has no connectors, no web, no files and no tool
+  that changes anything. Optionally he writes a few sentences on each day
+  once it is over.
 - Waiting on background work. A session whose turn has ended while something
   it started is still running (a background command, a monitor, a helper or
   workflow sent off by itself, a wake-up) is shown as waiting on that, not as

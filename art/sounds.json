@@ -150,6 +150,12 @@
     "prompt": "A crisp parchment letter being unfolded followed by one soft warm chime note, a message being read, short and gentle"
   },
   {
+    "id": "honour",
+    "kind": "effect",
+    "seconds": 2.2,
+    "prompt": "A quill scratching one firm line on parchment, then a small bright fanfare of two soft brass notes and a single bell, an entry made in a great book, warm, brief, acoustic"
+  },
+  {
     "id": "select",
     "kind": "effect",
     "seconds": 0.5,

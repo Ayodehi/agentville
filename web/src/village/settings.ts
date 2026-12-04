@@ -31,16 +31,18 @@ interface View {
   tasks: TaskRow[];
   messenger: { enabled: boolean; model: string; connections: { slack: { enabled: boolean; others: boolean }; teams: { enabled: boolean } }; slackSelf: string | null };
   tinker: { enabled: boolean; model: string; watch: boolean };
+  lorekeeper: { enabled: boolean; model: string; daily: boolean };
   tools: { at: number | null; total: number | null; found: number; refreshing: boolean; connectors: Connector[] };
   projects: Array<{ folder: string; name: string; source: "user" | "mayor" | "folder" }>;
 }
 
-type Tab = "mayor" | "tasks" | "messenger" | "tinker" | "village";
+type Tab = "mayor" | "tasks" | "messenger" | "tinker" | "lorekeeper" | "village";
 const TABS: Array<[Tab, string]> = [
   ["mayor", "Mayor"],
   ["tasks", "Tasks"],
   ["messenger", "Messenger"],
   ["tinker", "Tinkerer"],
+  ["lorekeeper", "Lorekeeper"],
   ["village", "Village"],
 ];
 const SOURCES = { user: "named by you", mayor: "named by the Mayor", folder: "the folder's name" };
@@ -178,6 +180,7 @@ export class SettingsPanel {
     else if (this.tab === "tasks") this.tasksTab(body, this.view);
     else if (this.tab === "messenger") this.messengerTab(body, this.view);
     else if (this.tab === "tinker") this.tinkerTab(body, this.view);
+    else if (this.tab === "lorekeeper") this.lorekeeperTab(body, this.view);
     else this.villageTab(body, this.view);
 
     this.root.replaceChildren(head, tabs, body);
@@ -431,6 +434,28 @@ export class SettingsPanel {
       }
       body.append(box);
     }
+  }
+
+  private lorekeeperTab(body: HTMLElement, view: View): void {
+    const lorekeeper = view.lorekeeper;
+    body.append(
+      this.toggleRow(
+        "The Lorekeeper lives here",
+        "He keeps the Chronicle and answers questions about it: how this week compares with last, which project fails most, what you are close to earning. He only reads: the village counts everything itself, with or without him, and he cannot change the book, message a villager or look outside the village.",
+        lorekeeper.enabled,
+        (on) => void this.send({ patch: { lorekeeper: { enabled: on } } }),
+      ),
+    );
+    if (!lorekeeper.enabled) return;
+    body.append(
+      this.textRow("Model", lorekeeper.model, (value) => void this.send({ patch: { lorekeeper: { model: value } } })),
+      this.toggleRow(
+        "Write a daily entry",
+        "Once a day is over he writes three or four sentences on it, shown at the top of the Chronicle. It is the only thing in the Chronicle a model writes.",
+        lorekeeper.daily,
+        (on) => void this.send({ patch: { lorekeeper: { daily: on } } }),
+      ),
+    );
   }
 
   private tinkerTab(body: HTMLElement, view: View): void {

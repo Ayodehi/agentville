@@ -5,6 +5,7 @@ import { hubFetch, isPaired, UNPAIRED } from "./key.ts";
 import { demoAgents, demoDetails, startBusyDemo } from "./village/demo.ts";
 import { Panels } from "./village/panels.ts";
 import { SettingsPanel } from "./village/settings.ts";
+import { ChroniclePanel } from "./village/chronicle.ts";
 import { RESIDENTS_READY, VillageScene } from "./village/scene.ts";
 import { cycle, keepIfPresent } from "./village/selection.ts";
 import { Soundscape, type Channel } from "./village/soundscape.ts";
@@ -241,6 +242,7 @@ function showEnvironment(id: string, remember: boolean): void {
   selected = null;
   details = null;
   settingsPanel.follow();
+  chroniclePanel.follow();
   residents()?.select(null);
   scene()?.follow(null);
   residents()?.apply({ type: "snapshot", environments, agents: [...agents.values()], feed: [], mail: [], asks: [] });
@@ -309,13 +311,24 @@ hint.addEventListener("click", () => {
 // Settings for the environment in view: opened from the header, or from a resident's status window.
 const settingsPanel = new SettingsPanel(document.getElementById("settings")!, () => environment);
 document.getElementById("settings-button")!.addEventListener("click", () => settingsPanel.toggle());
-window.addEventListener("agentville:settings", (event) => settingsPanel.show((event as CustomEvent<"mayor" | "messenger">).detail));
+window.addEventListener("agentville:settings", (event) => settingsPanel.show((event as CustomEvent<"mayor" | "messenger" | "tinker" | "lorekeeper">).detail));
+
+// The Chronicle for the environment in view. It is read when the page opens too, for the buildings' levels on the map.
+const chroniclePanel = new ChroniclePanel(document.getElementById("chronicle")!, () => environment);
+chroniclePanel.onLevels = (levels) => scene()?.setBuildingLevels(levels);
+const chronicleButton = document.getElementById("chronicle-button")!;
+chronicleButton.addEventListener("click", () => {
+  chroniclePanel.toggle();
+  chronicleButton.blur(); // so the next key press goes to the village, not the button
+});
+window.addEventListener("agentville:chronicle", () => chroniclePanel.show());
 
 window.addEventListener("keydown", (event) => {
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
   if ((event.key === "h" || event.key === "H") && !typing) foldHint(!hint.classList.contains("folded"));
   if (event.key === "Escape") select(null, false);
   if (event.key === "m" || event.key === "M") void sound.setOn(!sound.settings.on);
+  if ((event.key === "c" || event.key === "C") && !typing && !event.metaKey && !event.ctrlKey) chroniclePanel.toggle();
   if ((event.key === "p" || event.key === "P") && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) panels.toggleParty();
   if (event.key === "Tab") {
     event.preventDefault();
@@ -426,6 +439,8 @@ function receive(message: HubMessage): void {
       feed.push(message.item);
       if (feed.length > FEED_KEPT) feed.splice(0, feed.length - FEED_KEPT);
       if (message.item.environment !== environment) return;
+      // Something was earned: the book has changed.
+      if (message.item.kind === "honour") void chroniclePanel.load();
       break;
     default:
       return;
@@ -438,6 +453,7 @@ function receive(message: HubMessage): void {
 game.events.once(RESIDENTS_READY, () => {
   scene()!.onPick = (id) => select(id, true);
   residents()!.onEvent = (kind, at) => sound.play(kind, at);
+  void chroniclePanel.load();
   if (demo) {
     const made = demoAgents(demoCount);
     receive({ type: "snapshot", environments: [{ id: "demo", name: "Demo", folder: "" }], agents: made, feed: [], mail: [], asks: [] });

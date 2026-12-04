@@ -710,7 +710,7 @@ export function snapshot(state: HubState): { agents: Agent[]; feed: FeedItem[] }
 }
 
 /** Add a line to the feed on an agent's behalf: something it said, or mail it sent or received. */
-export function note(state: HubState, agentId: string, kind: "said" | "mail", text: string, now: number): StateMessage[] {
+export function note(state: HubState, agentId: string, kind: "said" | "mail" | "honour", text: string, now: number): StateMessage[] {
   const out: StateMessage[] = [];
   const agent = state.agents.get(agentId);
   if (agent) pushFeed(state, out, agent, kind, clip(text, 280), now);

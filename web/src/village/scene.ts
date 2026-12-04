@@ -126,6 +126,15 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** Show each building's level in the Chronicle as pips after what is done there. */
+  setBuildingLevels(levels: Record<string, number>): void {
+    for (const building of BUILDINGS) {
+      const purpose = this.labels.get(building.id)?.[1];
+      const level = levels[building.id] ?? 0;
+      purpose?.setText(level > 0 ? `${building.purpose}  ${"◆".repeat(level)}` : building.purpose);
+    }
+  }
+
   private showLabels(): void {
     for (const [id, texts] of this.labels) {
       for (const text of texts) text.setVisible(this.allLabels || id === this.hovered);
