@@ -45,20 +45,50 @@ export function engineDetails(ledger: EngineLedger, id: string): AgentDetails | 
   return { model: facts.model, contextTokens: facts.contextTokens, outputTokens: facts.outputTokens, lastMessage: facts.lastMessage, lastMessageAt: facts.lastMessageAt, lastPrompt: facts.lastPrompt };
 }
 
+function validFields(event: EngineEvent): boolean {
+  const fields = event as unknown as Record<string, unknown>;
+  for (const key of ["cwd", "title", "reason", "prompt", "reply", "text", "call", "tool", "name", "error", "message", "type", "description"]) {
+    if (fields[key] !== undefined && typeof fields[key] !== "string") return false;
+  }
+  if (fields.input !== undefined) {
+    if (!fields.input || typeof fields.input !== "object" || Array.isArray(fields.input)) return false;
+    for (const value of Object.values(fields.input)) if (value !== undefined && typeof value !== "string") return false;
+  }
+  switch (event.kind) {
+    case "reply": return typeof event.text === "string";
+    case "tool-start":
+    case "tool-end": return typeof event.call === "string" && typeof event.tool === "string" && typeof event.name === "string";
+    case "subagent-start":
+    case "subagent-stop": return typeof event.agent === "string";
+    case "waiting": return event.reason === "permission" || event.reason === "question";
+    case "session-start":
+    case "session-end":
+    case "turn-start":
+    case "turn-end":
+    case "resumed":
+    case "usage": return true;
+    default: return false;
+  }
+}
+
 /** Apply one normalized event. Returns what changed, to be broadcast. */
 /** `seen` is handed each hook-shaped event after it has been applied, for whoever counts them. */
-export function applyEngineEvent(state: HubState, ledger: EngineLedger, context: EngineContext, event: EngineEvent, now: number, seen?: (hook: HookEvent, now: number) => void): StateMessage[] {
-  if (!event || typeof event.session !== "string" || !PLAIN.test(event.session)) return [];
+export function applyEngineEvent(state: HubState, ledger: EngineLedger, context: EngineContext, raw: EngineEvent, now: number, seen?: (hook: HookEvent, now: number) => void): StateMessage[] {
+  if (!raw || !validFields(raw)) return [];
+  const cleaned = typeof raw.model === "string" ? raw.model.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim() : "";
+  const points = Array.from(cleaned);
+  const model = (points.length > 80 ? `…${points.slice(-79).join("")}` : cleaned) || null;
+  const event = { ...raw, model: model ?? undefined };
+  if (typeof event.session !== "string" || !PLAIN.test(event.session)) return [];
   if (event.agent !== undefined && !(typeof event.agent === "string" && PLAIN.test(event.agent))) return [];
   const id = event.agent ? subagentKey(event.session, event.agent) : event.session;
+
+  // Facts without a villager would have no quiet-session sweep to remove them.
+  if (["reply", "usage", "resumed", "subagent-stop"].includes(event.kind) && !state.agents.has(id)) return [];
 
   // The village and engine a session belongs to are fixed by the first event seen from it.
   if (!state.sessionEnvironment.has(event.session)) state.sessionEnvironment.set(event.session, context.environment);
   const known = state.sessionEngine.get(event.session) ?? { engine: context.engine, model: null };
-  // Posted events are anyone's JSON: a model is kept only as a short string.
-  const model = typeof event.model === "string" && event.model.trim() ? clip(event.model.trim(), 80) : null;
-  // The cleaned model is the only one that goes on, including into the hook event this is lowered to.
-  event = { ...event, model: model ?? undefined };
   if (model && !event.agent) known.model = model;
   state.sessionEngine.set(event.session, known);
 

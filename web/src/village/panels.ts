@@ -204,7 +204,7 @@ export class Panels {
         if (badge) {
           // Read aloud as "Working, Codex", not "WorkingCodex".
           status.append(el("span", "visually-hidden", ", "), el("span", "engine-badge", badge));
-          row.title = `Runs on ${badge}`;
+          row.title = `Engine: ${badge}`;
         }
         text.append(status);
         row.append(portrait(character, 30), text);

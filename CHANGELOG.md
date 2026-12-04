@@ -121,7 +121,9 @@ Notable changes to Agentville. The format follows
   window, for a villager run by another engine (Codex, or plain posted
   events). Claude Code's villagers are unmarked. The Model line now drops any
   provider path as well as Claude's "claude-" prefix, for every villager. A
-  posted model is kept only as a string of up to 80 characters.
+  posted model has control and format characters removed and is kept as a
+  string of up to 80 Unicode code points, preserving the tail of long provider
+  paths. The status window lets long values fit within its grid.
 
 - The Tinkerer, a third permanent resident and the village's issue desk. Off
   until switched on in Settings, per environment.

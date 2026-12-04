@@ -7,7 +7,8 @@ const MAX = 90;
 
 function clip(text: string, max = MAX): string {
   const oneLine = text.replace(/\s+/g, " ").trim();
-  return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
+  const points = Array.from(oneLine);
+  return points.length > max ? `${points.slice(0, max - 1).join("")}…` : oneLine;
 }
 
 function str(input: Input, key: string): string | undefined {

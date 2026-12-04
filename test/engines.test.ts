@@ -5,6 +5,8 @@ import { environmentOf, isClaude, parseEnvironments, stateDirOf } from "../hub/e
 import { applyEngineEvent, createLedger, engineDetails, sweepEngineSessions } from "../hub/engines/ingest.ts";
 import { claudeTool, toHookEvent } from "../hub/engines/lower.ts";
 import { adapterFor } from "../hub/engines/registry.ts";
+import { modelLabel } from "../shared/engines.ts";
+import { clip } from "../shared/describe.ts";
 import type { EngineEvent } from "../hub/engines/types.ts";
 
 const CTX = { engine: "test", environment: "elsewhere" };
@@ -179,11 +181,73 @@ test("the plain events adapter passes normalized events through", () => {
 });
 
 test("a posted model that is not a short string is not kept", () => {
-  const { state } = replay([
+  const { state, ledger } = replay([
     { kind: "session-start", session: S, cwd: "/work/demo", model: 12345 as unknown as string },
     { kind: "turn-start", session: S, prompt: "go", model: "   " },
   ]);
   assert.equal(state.agents.get(S)!.model ?? null, null);
+  assert.equal(engineDetails(ledger, S)?.model, null);
   const long = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model: "m".repeat(5000) }]);
+  assert.equal(engineDetails(long.ledger, S)?.model, long.state.agents.get(S)!.model);
   assert.ok((long.state.agents.get(S)!.model ?? "").length <= 80);
+});
+
+test("long provider paths preserve the displayed model", () => {
+  for (const [model, expected] of [
+    ["arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/us.anthropic.claude-opus-5-5-v1:0", "us.anthropic.claude-opus-5-5-v1:0"],
+    ["x/".repeat(40) + "gpt-6", "gpt-6"],
+    ["p".repeat(78) + "/claude-opus-5-5", "opus-5-5"],
+  ]) {
+    const { ledger } = replay([{ kind: "session-start", session: S, model }]);
+    assert.equal(modelLabel(engineDetails(ledger, S)?.model), expected);
+  }
+});
+
+test("cleaned models reach the ledger and helpers, and bad updates preserve them", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, model: "  gpt\u202Etxet\u0000\u0007\u200b  " },
+    { kind: "subagent-start", session: S, agent: "child" },
+  ]);
+  for (const model of [12345, {}, [], true, "  ", "\u202E\u0000"]) {
+    applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, model } as EngineEvent, now + 1);
+    for (const id of [S, subagentKey(S, "child")]) {
+      assert.equal(state.agents.get(id)!.model, "gpttxet");
+      assert.equal(engineDetails(ledger, id)?.model, "gpttxet");
+    }
+  }
+});
+
+test("clipping preserves whole Unicode code points", () => {
+  assert.equal(clip("a".repeat(78) + "😀😀", 80), "a".repeat(78) + "😀😀");
+  assert.equal(clip("a".repeat(78) + "😀😀x", 80), "a".repeat(78) + "😀…");
+  const { ledger } = replay([{ kind: "session-start", session: S, model: "😀".repeat(81) }]);
+  assert.equal(engineDetails(ledger, S)?.model, "…" + "😀".repeat(79));
+});
+
+test("malformed fields are refused before any state is written", () => {
+  for (const fields of [
+    { kind: "turn-start", prompt: 12345 },
+    { kind: "turn-end", reply: {} },
+    { kind: "reply" },
+    { kind: "session-start", cwd: 5 },
+    { kind: "tool-start", call: "c", tool: "other", name: 5 },
+    { kind: "waiting", reason: "question", message: {} },
+    { kind: "tool-start", call: "c", tool: "mcp", name: "read", input: { server: 5 } },
+    { kind: "tool-start", call: "c", tool: "read", name: "read", input: null },
+  ]) {
+    const { state, ledger } = replay([{ session: S, ...fields } as EngineEvent]);
+    assert.equal(state.agents.size, 0);
+    assert.equal(state.sessionEnvironment.size, 0);
+    assert.equal(state.sessionEngine.size, 0);
+    assert.equal(ledger.size, 0);
+  }
+});
+
+test("facts for unknown villagers leave nothing for the sweep to collect", () => {
+  for (const fields of [{ kind: "reply", text: "hello" }, { kind: "usage", outputTokens: 3 }, { kind: "resumed" }, { kind: "subagent-stop", agent: "child" }]) {
+    const { state, ledger } = replay([{ session: S, ...fields } as EngineEvent]);
+    assert.equal(ledger.size, 0);
+    assert.equal(state.sessionEnvironment.size, 0);
+    assert.equal(state.sessionEngine.size, 0);
+  }
 });

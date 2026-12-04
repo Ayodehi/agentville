@@ -44,4 +44,3 @@ test("a model that is not a string is no model", () => {
   for (const model of [12345, {}, [], true]) assert.equal(modelLabel(model), null);
   assert.equal(modelLabel("x/ y"), "y");
 });
-
