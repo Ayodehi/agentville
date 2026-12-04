@@ -55,6 +55,7 @@ import { signInWarnings } from "./residents.ts";
 import { KEY_HEADER, keyMatches, loadKey } from "./pageKey.ts";
 import { isLoopback, lanSetting, loadViewKey, splitTarget, viewerDecision, type ViewerRequest } from "./access.ts";
 import { networkInterfaces } from "node:os";
+import type { Duplex } from "node:stream";
 
 const HUB_VERSION = "1.1.0";
 /** Local only unless LAN view is switched on: the hub carries agent activity. */
@@ -228,6 +229,16 @@ function send(ws: WebSocket, message: HubMessage): void {
 
 /** Pages that have said they will show notifications themselves. */
 const notifiers = new Set<WebSocket>();
+/** Sockets from another screen: they are sent the village, and nothing they say is acted on. */
+const viewerSockets = new Set<WebSocket>();
+/** How many other screens may watch at once, and how far one may fall behind before it is dropped. */
+const MAX_VIEWERS = 16;
+const VIEWER_BUFFER_LIMIT = 1024 * 1024;
+/** Refuse an upgrade and close the socket: end() alone leaves it half open, and nothing else would ever close it. */
+function refuseUpgrade(socket: Duplex, status = "403 Forbidden"): void {
+  socket.end(`HTTP/1.1 ${status}\r\n\r\n`);
+  setTimeout(() => socket.destroy(), 1000).unref();
+}
 let nextNotice = 1;
 
 /**
@@ -821,6 +832,11 @@ function broadcast(messages: HubMessage[]): void {
   }
   for (const ws of wss.clients) {
     if (ws.readyState !== ws.OPEN) continue;
+    // Another screen that stopped reading (a phone gone to sleep) is let go rather than buffered for without end.
+    if (viewerSockets.has(ws) && ws.bufferedAmount > VIEWER_BUFFER_LIMIT) {
+      ws.terminate();
+      continue;
+    }
     for (const message of messages) send(ws, message);
   }
 }
@@ -1509,8 +1525,8 @@ http.on("request", (req, res) => {
 /** A request from another machine, put to the viewer rules in access.ts. */
 // The path is taken as sent, not parsed into a URL: it is judged exactly as it will be served, and nothing in it can make the parse throw.
 function asViewer(req: IncomingMessage, upgrade: boolean): ViewerRequest {
-  const { path, query } = splitTarget(req.url);
-  return { method: req.method, path, query, host: req.headers.host, origin: req.headers.origin, cookie: req.headers.cookie, upgrade };
+  const { path, query, rawQuery } = splitTarget(req.url);
+  return { method: req.method, path, query, rawQuery, host: req.headers.host, origin: req.headers.origin, cookie: req.headers.cookie, upgrade };
 }
 
 function route(req: IncomingMessage, res: ServerResponse): void {
@@ -1518,6 +1534,8 @@ function route(req: IncomingMessage, res: ServerResponse): void {
   if (!isLoopback(req.socket.remoteAddress)) {
     // Another screen on the network: it may read, and nothing else.
     const decision = viewerDecision(asViewer(req, false), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH, viewerFsRoots);
+    // Browsers send Sec-Fetch-Site only to secure origins, so over plain http on the LAN this check rarely fires:
+    // what stops another site is the Origin check in viewerDecision and the cookie being SameSite=Lax.
     if (decision.kind === "deny" || fromAnotherSite(req, path === "/view" ? "/" : path)) {
       req.resume();
       return void res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden. This screen can watch the village only through the link `npm run view` prints.");
@@ -1896,18 +1914,17 @@ if (lan.enabled) {
   });
 }
 
-/** Sockets from another screen: they are sent the village, and nothing they say is acted on. */
-const viewerSockets = new WeakSet<WebSocket>();
-
 http.on("upgrade", (req, socket, head) => {
   // Node takes its own error listener off a socket handed to "upgrade": without this, a reset from the other end crashes the hub.
   socket.on("error", () => socket.destroy());
   if (!isLoopback(req.socket.remoteAddress)) {
     // Another screen may follow the village, with the view key, and nothing else. Nothing from the network may take the hub down.
     try {
-      if (viewerDecision(asViewer(req, true), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH, viewerFsRoots).kind !== "read") return void socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+      if (viewerDecision(asViewer(req, true), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH, viewerFsRoots).kind !== "read") return refuseUpgrade(socket);
+      if (viewerSockets.size >= MAX_VIEWERS) return refuseUpgrade(socket, "503 Service Unavailable");
       return wss.handleUpgrade(req, socket, head, (ws) => {
         viewerSockets.add(ws);
+        ws.on("close", () => viewerSockets.delete(ws));
         wss.emit("connection", ws);
       });
     } catch {
@@ -1916,7 +1933,7 @@ http.on("upgrade", (req, socket, head) => {
   }
   if (req.url !== WS_PATH) return; // leave other upgrades (Vite HMR) alone
   if (!hostAllowed(req) || !originAllowed(req)) {
-    socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    refuseUpgrade(socket);
     return;
   }
   wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws));

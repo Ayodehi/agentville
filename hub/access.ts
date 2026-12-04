@@ -15,7 +15,7 @@
 // All of this is pure so it can be tested without starting the hub.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,7 +62,12 @@ export function loadViewKey(file = VIEW_KEY_FILE, fresh = false): string {
   }
   const key = randomBytes(24).toString("hex");
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(file, `${key}\n`, { mode: 0o600 });
+  // Written beside it and renamed over, so a hub starting at that moment never reads a half-written file;
+  // the new file's own mode applies even when an older, looser one was there.
+  const next = `${file}.${process.pid}.tmp`;
+  writeFileSync(next, `${key}\n`, { mode: 0o600 });
+  chmodSync(next, 0o600);
+  renameSync(next, file);
   return key;
 }
 
@@ -111,6 +116,7 @@ const VIEWER_FILES: RegExp[] = [
 ];
 /** Vite queries that hand over a file as text or a URL, rather than as the module the page imports. */
 const VIEWER_REFUSED_QUERIES = ["raw", "url", "inline", "worker", "sharedworker", "worker_file", "direct", "html-proxy"];
+const VIEWER_REFUSED_QUERY_TEXT = new RegExp(`(^|[?&])(${VIEWER_REFUSED_QUERIES.join("|")})(?=[=&?#]|$)`, "i");
 
 /**
  * Whether a viewer may read this path. `path` is exactly what will be served,
@@ -119,11 +125,14 @@ const VIEWER_REFUSED_QUERIES = ["raw", "url", "inline", "worker", "sharedworker"
  * backslashes, a leading `//`) is refused. `/@fs/` is allowed only under the
  * folders the page imports from (`fsRoots`, absolute paths ending in `/`).
  */
-export function viewerMayRead(method: string | undefined, path: string, query: URLSearchParams = new URLSearchParams(), fsRoots: string[] = []): boolean {
+export function viewerMayRead(method: string | undefined, path: string, query: URLSearchParams = new URLSearchParams(), fsRoots: string[] = [], rawQuery = ""): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
   if (path.startsWith("//") || path.startsWith("/__") || path.includes("\\") || /%(2e|2f|5c)/i.test(path)) return false;
   if (path.split("/").some((segment) => segment === "." || segment === "..")) return false;
   if (VIEWER_REFUSED_QUERIES.some((name) => query.has(name))) return false;
+  // Vite looks for these anywhere in the query, after a second ? as well, so the raw text is checked the same way.
+  // A viewer's page never sends a second ? or a #, so either is refused outright.
+  if (/[?#]/.test(rawQuery) || VIEWER_REFUSED_QUERY_TEXT.test(rawQuery)) return false;
   if (VIEWER_API.some((pattern) => pattern.test(path))) return method === "GET";
   if (path.startsWith("/@fs/")) {
     // The browser sends the folder's name percent-encoded (a space as %20); the roots are plain paths. Encoded dots,
@@ -140,10 +149,12 @@ export function viewerMayRead(method: string | undefined, path: string, query: U
 }
 
 /** A request's path and query as sent: nothing decoded or normalised, so the path is judged as it will be served. */
-export function splitTarget(target: string | undefined): { path: string; query: URLSearchParams } {
+export function splitTarget(target: string | undefined): { path: string; query: URLSearchParams; rawQuery: string } {
   const raw = target ?? "/";
   const mark = raw.indexOf("?");
-  return mark === -1 ? { path: raw, query: new URLSearchParams() } : { path: raw.slice(0, mark), query: new URLSearchParams(raw.slice(mark + 1)) };
+  if (mark === -1) return { path: raw, query: new URLSearchParams(), rawQuery: "" };
+  const rawQuery = raw.slice(mark + 1);
+  return { path: raw.slice(0, mark), query: new URLSearchParams(rawQuery), rawQuery };
 }
 
 /** Whether a viewer addressed this machine by one of its own names: anything else may be a DNS-rebinding page. */
@@ -165,6 +176,8 @@ export interface ViewerRequest {
   cookie: string | undefined;
   /** True for a WebSocket upgrade. */
   upgrade?: boolean;
+  /** The query as sent, undecoded. */
+  rawQuery?: string;
 }
 
 export type ViewerDecision =
@@ -190,6 +203,7 @@ export function viewerDecision(request: ViewerRequest, lan: LanView, viewKey: st
     return same(request.query.get("key"), viewKey) ? { kind: "admit", cookie: viewCookie(viewKey) } : deny;
   }
   if (!same(viewKeyOf(request.cookie), viewKey)) return deny;
-  if (request.upgrade) return request.method === "GET" && request.path === wsPath ? { kind: "read" } : deny;
-  return viewerMayRead(request.method, request.path, request.query, fsRoots) ? { kind: "read" } : deny;
+  // The live connection is asked for exactly as the page asks for it, with no query.
+  if (request.upgrade) return request.method === "GET" && request.path === wsPath && !request.rawQuery ? { kind: "read" } : deny;
+  return viewerMayRead(request.method, request.path, request.query, fsRoots, request.rawQuery ?? "") ? { kind: "read" } : deny;
 }

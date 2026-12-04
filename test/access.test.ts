@@ -14,8 +14,8 @@ const LAN: LanView = { enabled: true, address: "0.0.0.0", names: ["macbook.local
 /** A request from a phone that has the view key, unless told otherwise. */
 // Split as the hub does: the path as sent, never normalised, so these tests see what the hub sees.
 function request(method: string, url: string, extra: Partial<ViewerRequest> = {}): ViewerRequest {
-  const { path, query } = splitTarget(url);
-  return { method, path, query, host: "192.168.1.20:4747", origin: undefined, cookie: `agentville-view=${KEY}`, ...extra };
+  const { path, query, rawQuery } = splitTarget(url);
+  return { method, path, query, rawQuery, host: "192.168.1.20:4747", origin: undefined, cookie: `agentville-view=${KEY}`, ...extra };
 }
 const FS_ROOTS = ["/repo/shared/", "/repo/node_modules/"];
 const decide = (req: ViewerRequest, lan = LAN): string => viewerDecision(req, lan, KEY, PORT, ADDRESSES, "/ws", FS_ROOTS).kind;
@@ -200,5 +200,18 @@ test("the hub's own answers are GET only: HEAD would fall through to the page", 
     assert.equal(decide(request("GET", path)), "read", path);
   }
   assert.equal(decide(request("HEAD", "/index.html")), "read");
+});
+
+test("Vite's query words are refused wherever they sit, and a viewer target has no second ? or #", () => {
+  for (const target of ["/src/key.ts?x?raw", "/src/key.ts?x?url", "/src/key.ts?import&x?inline", "/src/key.ts?a=1#raw", "/src/key.ts?x?y", "/src/key.ts?RAW"]) {
+    assert.equal(decide(request("GET", target)), "deny", target);
+  }
+  assert.equal(decide(request("GET", "/src/key.ts?import&t=123")), "read");
+  assert.equal(decide(request("GET", "/src/key.ts?rawish=1")), "read");
+});
+
+test("the live connection takes no query", () => {
+  assert.equal(decide(request("GET", "/ws?x=1", { upgrade: true })), "deny");
+  assert.equal(decide(request("GET", "/ws", { upgrade: true })), "read");
 });
 
