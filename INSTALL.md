@@ -92,9 +92,12 @@ map's place and zoom, and anything half-typed.
   the windows in a panel beside it.
 - 1100px and wider: the village as on a computer.
 
-Pinch to zoom, drag to look around. Buttons are at least 44px tall. Add to Home
-Screen gives the village its own icon and a full-screen window; nothing is
-cached for offline use, so it shows only what the hub sends.
+A phone reaches the village through LAN view, which another change adds (the
+hub otherwise listens on this machine only); until then this layout is what a
+narrow browser window gets. Pinch to zoom, drag to look around. Under 1100px
+the buttons are at least 44px tall. Add to Home Screen gives the village its
+own icon (whether it opens full screen depends on the browser and on https);
+nothing is cached for offline use, so it shows only what the hub sends.
 
 ## 4. Optional: more than one environment
 

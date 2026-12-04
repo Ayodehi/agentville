@@ -29,7 +29,7 @@
         font: 13px/1.45 ui-monospace, "SF Mono", Menlo, monospace;
       }
       /* The map starts below the header so nothing is hidden behind it. */
-      #game { position: fixed; inset: 2.9rem 0 0 0; cursor: grab; }
+      #game { position: fixed; inset: calc(2.9rem + env(safe-area-inset-top, 0px)) 0 0 0; cursor: grab; }
       #game:active { cursor: grabbing; }
       header {
         position: fixed;
@@ -38,8 +38,8 @@
         align-items: baseline;
         gap: 1.5rem;
         box-sizing: border-box;
-        height: 2.9rem;
-        padding: 0.6rem 1rem;
+        height: calc(2.9rem + env(safe-area-inset-top, 0px));
+        padding: calc(0.6rem + env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) 0.6rem max(1rem, env(safe-area-inset-left, 0px));
         background: var(--panel);
         border-bottom: 3px double var(--gold);
       }
@@ -51,7 +51,7 @@
       #notices { padding: 0; background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; }
       #sound:hover, #notices:hover, #settings-button:hover { text-decoration: underline; }
       #settings-button { padding: 0; background: none; border: 0; color: var(--gold); font: inherit; cursor: pointer; }
-      #settings { top: 3.6rem; left: 50%; transform: translateX(-50%); z-index: 3; width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 5rem); display: flex; flex-direction: column; }
+      #settings { top: calc(3.6rem + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 3; width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 5rem); display: flex; flex-direction: column; }
       #settings[hidden] { display: none; }
       #settings button, #settings select, #settings input[type="text"], #settings input[type="number"] { padding: 0.15rem 0.5rem; background: rgba(8, 10, 30, 0.7); border: 1px solid rgba(201, 164, 92, 0.6); border-radius: 4px; color: var(--text); font: inherit; font-size: 0.8rem; }
       #settings button { cursor: pointer; }
@@ -63,7 +63,7 @@
       .settings-head .close { border: 0 !important; background: none !important; color: var(--gold) !important; font-size: 1.1rem !important; line-height: 1; }
       .settings-link { margin: 0.2rem 0 0.4rem; padding: 0; background: none; border: 0; color: var(--gold); font: inherit; font-size: 0.78rem; cursor: pointer; }
       .settings-link:hover { text-decoration: underline; }
-      .tabs { display: flex; gap: 0.3rem; margin-bottom: 0.6rem; border-bottom: 1px solid rgba(201, 164, 92, 0.4); }
+      .tabs { display: flex; gap: 0.3rem; overflow-x: auto; scrollbar-width: none; margin-bottom: 0.6rem; border-bottom: 1px solid rgba(201, 164, 92, 0.4); }
       #settings .tabs button { border-bottom: 0; border-radius: 4px 4px 0 0; color: var(--dim); }
       #settings .tabs button.current { color: var(--text); background: rgba(201, 164, 92, 0.2); border-color: var(--gold); }
       .settings-body { overflow-y: auto; min-height: 8rem; padding-right: 0.3rem; }
@@ -95,7 +95,7 @@
       .projects input { width: 11rem; flex: none; }
       .projects .words { display: flex; flex-direction: column; min-width: 0; }
       .projects .folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-      #mixer { top: 3.6rem; right: 0.7rem; z-index: 2; width: 15rem; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.8rem; }
+      #mixer { top: calc(3.6rem + env(safe-area-inset-top, 0px)); right: 0.7rem; z-index: 2; width: 15rem; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.8rem; }
       #mixer label { display: grid; grid-template-columns: 5rem 1fr; align-items: center; }
       #mixer input { width: 100%; accent-color: var(--gold); }
       #mixer button { padding: 0.25rem; background: rgba(201, 164, 92, 0.14); border: 1px solid var(--gold); border-radius: 4px; color: var(--text); font: inherit; cursor: pointer; }
@@ -158,7 +158,7 @@
       .status-idle.watching { color: #c4a6ff; }
       .status-done { color: #9aa0a6; }
 
-      .party { top: 3.6rem; left: 0.7rem; width: 13.5rem; max-height: calc(100vh - 9rem); overflow-y: auto; }
+      .party { top: calc(3.6rem + env(safe-area-inset-top, 0px)); left: 0.7rem; width: 13.5rem; max-height: calc(100vh - 9rem); overflow-y: auto; }
       .party.folded { width: auto; }
       .fold {
         display: flex; align-items: center; gap: 0.6rem; width: 100%; margin: 0; padding: 0;
@@ -188,7 +188,7 @@
       dd.project small { color: var(--dim); }
       .rename { width: 11rem; padding: 0.1rem 0.3rem; background: rgba(8, 10, 30, 0.7); border: 1px solid var(--gold); border-radius: 4px; color: var(--text); font: inherit; font-size: 1rem; }
 
-      .status { top: 3.6rem; right: 0.7rem; width: 21rem; max-height: calc(100vh - 15rem); overflow-y: auto; }
+      .status { top: calc(3.6rem + env(safe-area-inset-top, 0px)); right: 0.7rem; width: 21rem; max-height: calc(100vh - 15rem); overflow-y: auto; }
       .status .head { display: flex; gap: 0.7rem; align-items: center; margin-bottom: 0.6rem; }
       .status .title { min-width: 0; display: flex; flex-direction: column; }
       .status .title strong { font-size: 1rem; overflow-wrap: anywhere; }
@@ -350,7 +350,9 @@
        * Wide windows (1100px and up) keep the layout above, unchanged.
        */
       /* Tall enough for 44px touch targets plus the header's padding and border. */
-      :root { --top: calc(44px + 0.6rem + 3px + env(safe-area-inset-top, 0px)); --side: min(26rem, 46vw); --strip: 32dvh; }
+      :root { --top: calc(44px + 0.6rem + 3px + env(safe-area-inset-top, 0px)); --side: min(26rem, 46vw); --strip: 32vh; }
+      /* Older browsers (and photo frames) have no dvh; they keep the vh above rather than an invalid value. */
+      @supports (height: 1dvh) { :root { --strip: 32dvh; } }
       #back { display: none; }
       @media (max-width: 1099px) {
         header {
@@ -361,7 +363,7 @@
         #waiting { padding: 0 0.7rem; border: 1px solid #ff6b5e; border-radius: 6px; background: rgba(255, 107, 94, 0.12); }
         #game { touch-action: none; }
         /* Keyboard help is for keyboards; the placeholder note would cover the list. */
-        #hint, #placeholder { display: none; }
+        #placeholder { display: none; }
         #panels {
           position: fixed; z-index: 1; box-sizing: border-box;
           display: flex; flex-direction: column; gap: 0.6rem;
@@ -376,9 +378,14 @@
         .party { order: 3; }
         .member, .fold { min-height: 44px; }
         .member { padding: 0.35rem 0.5rem; margin-bottom: 0.2rem; }
-        .speak input, .speak button, .ask button, .ask input[type="text"], .proposal button, .issue button, .settings-link, #settings button { min-height: 44px; }
+        .speak input, .speak button, .ask button, .ask input[type="text"], .proposal button, .issue button, .manage button, .settings-link, #settings button, #mute, #empty-close { min-height: 44px; }
         /* Smaller than 16px and iOS zooms the whole page into the field. */
-        .speak input, .ask input[type="text"], .proposal textarea, .rename { font-size: 16px; }
+        /* 16px or more, or iOS zooms the page into the field. */
+        .speak input, .ask input[type="text"], .proposal textarea, .rename, #settings select, #settings input[type="text"], #settings input[type="number"] { font-size: 16px; }
+        /* The note for a first run sits over the panel, not under it. */
+        #empty { z-index: 3; }
+        /* The hub's state stays in sight when the header scrolls sideways: "disconnected" matters most when someone waits. */
+        #status { position: sticky; right: 0; order: 99; padding-left: 0.4rem; background: var(--panel); }
         .asking { max-height: none; }
         .ask .option { min-height: 44px; align-items: center; }
         .renamable, dd.project { cursor: pointer; }
@@ -458,7 +465,7 @@
       <p class="actions"><a href="/?demo=12&amp;busy">See a demo village</a><button id="empty-close" type="button">Hide</button></p>
     </div>
     <div id="panels"></div>
-    <div id="zoom" aria-label="Zoom">
+    <div id="zoom" role="group" aria-label="Zoom">
       <button type="button" data-zoom="in" title="Zoom in">+</button>
       <button type="button" data-zoom="out" title="Zoom out">&minus;</button>
       <button type="button" data-zoom="fit" title="The whole village">Fit</button>

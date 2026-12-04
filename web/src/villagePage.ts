@@ -309,7 +309,6 @@ narrow.addEventListener("change", () => {
 });
 
 function select(id: string | null, moveCamera: boolean): void {
-  // A new resident's dialogue comes first in the narrow layout, so that is where it opens, now or after the next fold.
   // A choice made here wins over a tap on the map that was still waiting to deselect.
   scene()?.cancelPendingDeselect();
   // Under 1100px a new resident's dialogue comes first, so it opens at the top, now or after the next fold or unfold.

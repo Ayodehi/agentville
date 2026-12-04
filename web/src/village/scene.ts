@@ -179,6 +179,8 @@ export class VillageScene extends Phaser.Scene {
         this.pinchStale = true;
         return;
       }
+      // The system took the touch (a swipe from the edge, an incoming call): Phaser ends it as an up, but it is no tap.
+      if (pointer.wasCanceled) return;
       if (Math.hypot(pointer.upX - pointer.downX, pointer.upY - pointer.downY) > 5) return;
       // Double tap: in on that spot, or back out to the whole village when already well in.
       if (pointer.wasTouch) {
