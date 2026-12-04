@@ -4,25 +4,67 @@
 //
 //   npm run pair
 
-import { execFileSync } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { HUB_PORT } from "../shared/events.ts";
-import { failureReason, openCommand } from "../hub/desktop.ts";
+import { failureReason, forwardingPage, openCommand, openerShowsArguments, whyNoBrowser } from "../hub/desktop.ts";
 import { KEY_FILE, loadKey, pairingLink } from "../hub/pageKey.ts";
 
-const opener = openCommand(pairingLink(HUB_PORT, loadKey()));
-let problem: string | null = opener ? null : `no way to open a browser is known on ${process.platform}`;
-if (opener) {
-  try {
-    execFileSync(opener.file, opener.args, { stdio: "ignore" });
-  } catch (error) {
-    problem = failureReason(opener.file, error);
+/**
+ * How long the browser has to read the forwarding page before it is removed.
+ * A browser that was not running takes a few seconds to start. The page sits
+ * beside the key file, with the key file's permissions, so one left behind by
+ * a killed run gives away nothing the key file does not.
+ */
+const PAGE_LIFETIME_MS = 10_000;
+const PAGE_FILE = join(dirname(KEY_FILE), "pair.html");
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Null once the opener has run, or why it did not. Exiting cleanly and still
+ * running when the time is up both count: xdg-open without a desktop helper
+ * keeps running for as long as the browser does.
+ */
+function outcome(child: ChildProcess, file: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), PAGE_LIFETIME_MS);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      resolve(failureReason(file, error));
+    });
+    child.once("exit", (code, signal) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? null : failureReason(file, { status: code, signal }));
+    });
+  });
+}
+
+const link = pairingLink(HUB_PORT, loadKey());
+let problem = whyNoBrowser();
+let page: string | null = null;
+if (!problem) {
+  const opener = openCommand(link)!;
+  if (openerShowsArguments()) {
+    // Not in the system's temp folder: a browser installed as a snap sees its own.
+    page = PAGE_FILE;
+    rmSync(page, { force: true });
+    writeFileSync(page, forwardingPage(link), { mode: 0o600 });
   }
+  // Detached, so the browser outlives this script and Ctrl-C here does not close it.
+  const child = spawn(opener.file, [page ?? link], { detached: true, stdio: "ignore" });
+  child.unref();
+  const started = Date.now();
+  problem = await outcome(child, opener.file);
+  if (page && !problem) await sleep(PAGE_LIFETIME_MS - (Date.now() - started));
+  if (page) rmSync(page, { force: true });
 }
 if (!problem) {
   console.log("Opened the village in your default browser. That browser can now answer and approve.");
 } else {
-  // Still without printing the key: say where it is and what to do with it.
+  // Still without printing the key, or telling the user to: it is only for a browser on this machine.
   console.error(`Could not open a browser (${problem}).`);
-  console.error(`Open http://localhost:${HUB_PORT}/#key=<the key> yourself, where <the key> is the contents of ${KEY_FILE}.`);
+  console.error("Run this again from a terminal inside a desktop session on the machine the hub runs on.");
   process.exit(1);
 }

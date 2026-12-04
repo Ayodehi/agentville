@@ -9,35 +9,12 @@
 // URL, that image is saved instead of a screenshot.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import WebSocket from "ws";
-import { chromeCandidates } from "../hub/desktop.ts";
+import { failureReason, findChrome } from "../hub/desktop.ts";
 import { HUB_PORT } from "../shared/events.ts";
-
-/** The first candidate that exists: a full path as given, a bare name on the PATH. */
-function findChrome(): string | null {
-  for (const candidate of chromeCandidates()) {
-    if (isAbsolute(candidate)) {
-      if (existsSync(candidate)) return candidate;
-      continue;
-    }
-    for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-      if (dir && existsSync(join(dir, candidate))) return join(dir, candidate);
-    }
-  }
-  return null;
-}
-
-const CHROME = findChrome();
-if (!CHROME) {
-  console.error("Could not find Google Chrome or Chromium. Install one, or set AGENTVILLE_CHROME to its path.");
-  process.exit(1);
-}
-const DEBUG_PORT = 9333;
-const DATA_URL = "data:image/png;base64,";
-let savedFromScript = false;
 
 const [output, path = "/", wait = "5000", script] = process.argv.slice(2);
 if (!output) {
@@ -45,10 +22,21 @@ if (!output) {
   process.exit(1);
 }
 
+const found = findChrome();
+if ("problem" in found) {
+  console.error(found.problem);
+  process.exit(1);
+}
+const DEBUG_PORT = 9333;
+const DATA_URL = "data:image/png;base64,";
+let savedFromScript = false;
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const profile = mkdtempSync(join(tmpdir(), "agentville-shot-"));
+/** Set if Chrome could not be started or stopped before it could be reached, so the wait for it ends at once. */
+let chromeGone: string | null = null;
 const chrome = spawn(
-  CHROME,
+  found.chrome,
   [
     "--headless=new",
     `--remote-debugging-port=${DEBUG_PORT}`,
@@ -61,9 +49,13 @@ const chrome = spawn(
   ],
   { stdio: "ignore" },
 );
+// Without a listener a failed spawn throws from the event loop, past the cleanup below.
+chrome.on("error", (error) => (chromeGone = failureReason(found.chrome, error)));
+chrome.on("exit", (code, signal) => (chromeGone ??= failureReason(found.chrome, { status: code, signal })));
 
 async function pageSocketUrl(): Promise<string> {
   for (let attempt = 0; attempt < 50; attempt++) {
+    if (chromeGone) throw new Error(`Chrome did not start: ${chromeGone}`);
     try {
       const targets = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)).json()) as Array<{
         type: string;

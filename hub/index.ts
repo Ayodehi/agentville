@@ -200,8 +200,8 @@ let nextNotice = 1;
 /**
  * Tell the user something. A village page that is open and allowed to notify
  * shows it, so that clicking it brings up the village at whoever it is about.
- * With no such page, macOS shows it on the hub's behalf; clicking that one
- * cannot be made to open the village.
+ * With no such page, the desktop shows it on the hub's behalf; clicking that
+ * one cannot be made to open the village.
  */
 function tell(notice: Notice, about: { agentId?: string; environment?: string } = {}): void {
   const pages = [...notifiers].filter((ws) => ws.readyState === ws.OPEN);
