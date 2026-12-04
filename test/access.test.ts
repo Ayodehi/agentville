@@ -243,3 +243,8 @@ test("control characters and stray % in a viewer's path are refused", () => {
   assert.equal(decide(request("GET", "/agents/s1%3Aa1/details")), "read");
 });
 
+test("the page itself takes its plain options, still with no escapes", () => {
+  for (const ok of ["/?ambient", "/?ambient&follow=off&quiet=22-6&dwell=30", "/?demo=12&busy", "/feed.html?x=1"]) assert.equal(decide(request("GET", ok)), "read", ok);
+  for (const bad of ["/?a=%1b%5b2K", "/?raw", "/?ambient#x", "/?a?b", "/?" + "a".repeat(201)]) assert.equal(decide(request("GET", bad)), "deny", bad);
+});
+

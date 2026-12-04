@@ -146,6 +146,9 @@ const VIEWER_REFUSED_QUERIES = ["raw", "url", "inline", "worker", "sharedworker"
 const VIEWER_REFUSED_QUERY_TEXT = new RegExp(`(^|[?&])(${VIEWER_REFUSED_QUERIES.join("|")})\\b`, "i");
 /** Every query a viewer's page sends, and nothing else: import, v=<hash> and t=<time>, in any order. */
 const VIEWER_QUERY = /^(?:(?:import|v=[\w.-]{1,64}|t=\d{1,16})(?:&(?!$)|$))+$/;
+/** The page's own addresses, and the plain options they take (letters, digits and = & . , - only). */
+const VIEWER_PAGE = /^\/((index|feed|sounds)\.html)?$/;
+const VIEWER_PAGE_QUERY = /^[\w.,=&-]{1,200}$/;
 
 /**
  * Whether a viewer may read this path. `path` is exactly what will be served,
@@ -165,8 +168,9 @@ export function viewerMayRead(method: string | undefined, path: string, query: U
   // Vite looks for these anywhere in the query, after a second ? as well, so the raw text is checked the same way.
   // A viewer's page never sends a second ? or a #, so either is refused outright.
   if (/[?#]/.test(rawQuery) || VIEWER_REFUSED_QUERY_TEXT.test(rawQuery)) return false;
-  // And beyond that, only the queries the page itself sends: ?import, Vite's ?v=<hash> and ?t=<time>.
-  if (rawQuery && !VIEWER_QUERY.test(rawQuery)) return false;
+  // And beyond that, only the queries the page sends: its code files ask for ?import, Vite's ?v=<hash> and ?t=<time>;
+  // the page itself takes plain options such as ?ambient&follow=off or ?demo=12, with no escapes in them.
+  if (rawQuery && !(VIEWER_PAGE.test(path) ? VIEWER_PAGE_QUERY : VIEWER_QUERY).test(rawQuery)) return false;
   if (VIEWER_API.some((pattern) => pattern.test(path))) return method === "GET";
   if (path.startsWith("/@fs/")) {
     // The browser sends the folder's name percent-encoded (a space as %20); the roots are plain paths. Encoded dots,
