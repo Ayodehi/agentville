@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SERVICE_NAME, servicePath, stableNode, unitFile, unitPath } from "../hub/loginService.ts";
+import { SERVICE_NAME, carriedSettings, servicePath, stableNode, unitFile, unitPath } from "../hub/loginService.ts";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const file = unitPath(process.env, homedir());
@@ -43,10 +43,11 @@ function install(): void {
     console.warn(`Note: node is running from ${dirname(process.execPath)}, which a Nix garbage collection or upgrade can remove.`);
     console.warn("If the hub stops starting later, install node in your profile (or system packages) and run this again.");
   }
-  const text = unitFile({ node, repoRoot, path: servicePath(process.env.PATH, dirname(node)), port: process.env.AGENTVILLE_PORT });
+  const text = unitFile({ node, repoRoot, path: servicePath(process.env.PATH, dirname(node)), port: process.env.AGENTVILLE_PORT, settings: carriedSettings(process.env) });
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   console.log(`Wrote ${file}`);
+  for (const [name, value] of Object.entries(carriedSettings(process.env))) console.log(`  with ${name}=${value}, as set here now`);
   if (!systemctl(["daemon-reload"]).ok) {
     console.error("systemctl --user did not answer. Is there a systemd user session (are you logged in, not in a container)?");
     process.exit(1);

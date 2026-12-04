@@ -205,7 +205,10 @@ Everything above works the same way. The differences:
   service (`~/.config/systemd/user/agentville.service`) that runs the hub with
   the node you ran it with, enables it and starts it. `npm run service --
   status` shows it, `npm run service -- uninstall` stops and removes it, and
-  `journalctl --user -u agentville` has its output. Run install again after
+  `journalctl --user -u agentville` has its output. A service does not see
+  what your shell exports, so `AGENTVILLE_PORT`, `CLAUDE_CONFIG_DIR`,
+  `AGENTVILLE_NOTIFY` and `AGENTVILLE_LOG_EVENTS` are written into it as they
+  are set when you run install. Run install again after changing one of them,
   moving this folder or changing node. systemd stops a user's services when
   their last session ends; on a machine you only reach over SSH, run
   `loginctl enable-linger` (with `sudo` on some systems) to keep the hub

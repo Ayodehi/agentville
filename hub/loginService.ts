@@ -74,12 +74,33 @@ export interface UnitOptions {
   path: string;
   /** AGENTVILLE_PORT, if the user set one. */
   port?: string;
+  /** Other settings the hub reads from its environment, from carriedSettings. */
+  settings?: Record<string, string>;
+}
+
+/**
+ * What the hub reads from its environment besides PATH and the port. A service
+ * does not see what a shell exports, so what is set when the installer runs is
+ * written into the unit. Without CLAUDE_CONFIG_DIR a hub with no
+ * agentville.local.json would watch ~/.claude instead of the folder the
+ * user's sessions are in.
+ */
+export const CARRIED_SETTINGS = ["CLAUDE_CONFIG_DIR", "AGENTVILLE_NOTIFY", "AGENTVILLE_LOG_EVENTS"] as const;
+
+/** The carried settings that are set, as they are now. */
+export function carriedSettings(env: NodeJS.ProcessEnv): Record<string, string> {
+  const set: Record<string, string> = {};
+  for (const name of CARRIED_SETTINGS) {
+    const value = env[name];
+    if (value) set[name] = value;
+  }
+  return set;
 }
 
 /** The unit file's text. */
-export function unitFile({ node, repoRoot, path, port }: UnitOptions): string {
+export function unitFile({ node, repoRoot, path, port, settings = {} }: UnitOptions): string {
   if (!node.startsWith("/") || !repoRoot.startsWith("/")) throw new Error("node and the repository must be full paths");
-  const environment = [`Environment=${systemdWord(`PATH=${path}`)}`, ...(port ? [`Environment=${systemdWord(`AGENTVILLE_PORT=${port}`)}`] : [])];
+  const environment = [`Environment=${systemdWord(`PATH=${path}`)}`, ...(port ? [`Environment=${systemdWord(`AGENTVILLE_PORT=${port}`)}`] : []), ...Object.entries(settings).map(([name, value]) => `Environment=${systemdWord(`${name}=${value}`)}`)];
   return [
     "# Written by `npm run service -- install` in Agentville. Remove with `npm run service -- uninstall`.",
     "[Unit]",

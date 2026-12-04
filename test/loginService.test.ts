@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { servicePath, stableNode, systemdWord, unitFile, unitPath } from "../hub/loginService.ts";
+import { carriedSettings, servicePath, stableNode, systemdWord, unitFile, unitPath } from "../hub/loginService.ts";
 
 test("on NixOS the unit runs node through a profile's link, not a store path that garbage collection removes", () => {
   const store = "/nix/store/abc-nodejs-22.23.5/bin/node";
@@ -61,4 +61,14 @@ test("the unit runs the hub with the node found at install time, from full paths
   assert.doesNotMatch(text, /\/usr\/bin/);
   assert.doesNotMatch(unitFile({ node: "/opt/node/bin/node", repoRoot: "/r", path: "/opt/node/bin" }), /AGENTVILLE_PORT/);
   assert.throws(() => unitFile({ node: "node", repoRoot: "/r", path: "" }));
+});
+
+test("the unit carries the settings the hub reads from its environment, so a service watches the same config folder as `npm start`", () => {
+  const settings = carriedSettings({ CLAUDE_CONFIG_DIR: "/home/ana/.claude-work", AGENTVILLE_NOTIFY: "0", AGENTVILLE_LOG_EVENTS: "", HOME: "/home/ana" });
+  assert.deepEqual(settings, { CLAUDE_CONFIG_DIR: "/home/ana/.claude-work", AGENTVILLE_NOTIFY: "0" });
+  const text = unitFile({ node: "/opt/node/bin/node", repoRoot: "/r", path: "/opt/node/bin", settings });
+  assert.match(text, /^Environment="CLAUDE_CONFIG_DIR=\/home\/ana\/.claude-work"$/m);
+  assert.match(text, /^Environment="AGENTVILLE_NOTIFY=0"$/m);
+  assert.doesNotMatch(text, /AGENTVILLE_LOG_EVENTS|HOME=/);
+  assert.doesNotMatch(unitFile({ node: "/opt/node/bin/node", repoRoot: "/r", path: "/opt/node/bin" }), /CLAUDE_CONFIG_DIR/);
 });
