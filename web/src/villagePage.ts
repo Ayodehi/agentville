@@ -476,9 +476,16 @@ game.events.once(RESIDENTS_READY, () => {
   const found = new Set<string>();
   scene()!.onEgg = (id, cue, at) => {
     sound.play(cue, at);
-    if (demo || found.has(id) || !environment) return;
-    found.add(id);
-    void hubFetch(`/environments/${environment}/found/${id}`, { method: "POST" }).catch(() => {});
+    if (demo || !environment) return;
+    // Each environment keeps its own count, and a word the hub did not take is sent again at the next click.
+    const key = `${environment}:${id}`;
+    if (found.has(key)) return;
+    found.add(key);
+    hubFetch(`/environments/${environment}/found/${id}`, { method: "POST" })
+      .then((response) => {
+        if (!response.ok) found.delete(key);
+      })
+      .catch(() => found.delete(key));
   };
   void chroniclePanel.load();
   if (demo) {

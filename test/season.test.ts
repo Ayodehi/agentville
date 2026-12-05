@@ -20,7 +20,8 @@ test("the decorations are up through December, where December is winter", () => 
 });
 
 test("the weather is the same for a whole spell, and for everyone who asks", () => {
-  const start = new Date(2026, 3, 10, 0);
+  // Spells are counted in universal time, whatever the clock on the wall says.
+  const start = new Date(Date.UTC(2026, 3, 10, 0));
   for (let spell = 0; spell < 8; spell++) {
     const first = weatherAt(new Date(start.getTime() + spell * SPELL_HOURS * 3_600_000), "spring");
     const last = weatherAt(new Date(start.getTime() + ((spell + 1) * SPELL_HOURS * 3_600_000 - 1000)), "spring");

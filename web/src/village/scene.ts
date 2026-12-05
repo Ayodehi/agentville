@@ -144,7 +144,10 @@ export class VillageScene extends Phaser.Scene {
     const look = (): void => {
       const weather = isWeather(asked) ? asked : (this.held.weather ?? weatherAt(new Date(), seasonOfLook(this.look)));
       sky.set(weather);
-      if (weather !== shown) this.onWeather?.((shown = weather));
+      if (weather === shown) return;
+      // Kept before anyone is told: the first look comes before the page is listening.
+      shown = weather;
+      this.onWeather?.(weather);
     };
     look();
     this.lookAgain.push(look);
@@ -165,11 +168,19 @@ export class VillageScene extends Phaser.Scene {
       this.sky?.dim(Night.tint(darkness, 0.85));
       this.nightTint = Night.tint(darkness, 0.5);
       this.residents?.setNightTint(this.nightTint);
-      if (darkness !== this.darkness) this.onNight?.((this.darkness = darkness));
+      if (darkness === this.darkness) return;
+      this.darkness = darkness;
+      this.onNight?.(darkness);
     };
     look();
     this.lookAgain.push(look);
     this.time.addEvent({ delay: 60_000, loop: true, callback: look });
+    // The scene's clock stops while the tab is hidden: look at the sky and the hour again on coming back.
+    const back = (): void => {
+      for (const again of this.lookAgain) again();
+    };
+    this.game.events.on(Phaser.Core.Events.VISIBLE, back);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.VISIBLE, back));
   }
 
   private sky?: Sky;
@@ -254,7 +265,8 @@ export class VillageScene extends Phaser.Scene {
       this.works.get(id)?.destroy();
       this.works.delete(id);
       const key = `${id}-${stage}`;
-      if (stage === 0 || !this.textures.exists(key)) continue;
+      // The first stage's picture gives the scale, so it is needed too.
+      if (stage === 0 || !this.textures.exists(key) || !this.textures.exists(`${id}-1`)) continue;
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
       // Every stage is drawn to one scale and stands on the bottom of its stone border: taller ones rise above the plot.
       const first = this.textures.get(`${id}-1`).getSourceImage();

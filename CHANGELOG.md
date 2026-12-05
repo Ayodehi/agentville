@@ -20,7 +20,8 @@ Notable changes to Agentville. The format follows
   `?weather=rain` (or `clear`, `cloudy`, `storm`, `snow`) holds it there.
 - Day and night, by the clock on your computer: the village dims to a deep
   blue after dark, warm at dusk and dawn, and its windows and lanterns shine.
-  Nights are long in winter and short in summer, when there are fireflies.
+  Nights are long in winter and short in summer, and there are fireflies in
+  spring and summer.
   Villagers dim only a little and their names not at all, so they stay easy
   to read. Night has its own background sound once generated. `?time=night`
   (or `day`, `dusk`, `dawn`, or a time such as `21:30`) holds it there.

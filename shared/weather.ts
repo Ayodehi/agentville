@@ -1,6 +1,7 @@
 // The village's weather. The hub looks nothing up, so it is made up: worked
-// out from the date and hour alone, which means every screen shows the same
-// sky and it can be said in advance what tomorrow afternoon will be like.
+// out from the date and hour alone, which means every screen showing the same
+// season shows the same sky, and it can be said in advance what tomorrow
+// afternoon will be like.
 
 import type { Season } from "./season.ts";
 
@@ -29,8 +30,8 @@ function roll(spell: number): number {
 }
 
 export function weatherAt(date: Date, season: Season): Weather {
-  // Counted in local hours, so a spell changes on the hour where the village is watched.
-  const hours = Math.floor((date.getTime() - date.getTimezoneOffset() * 60_000) / 3_600_000);
+  // Counted in hours of universal time, so the spell is the same one wherever the village is watched.
+  const hours = Math.floor(date.getTime() / 3_600_000);
   let left = roll(Math.floor(hours / SPELL_HOURS));
   for (const [weather, share] of ODDS[season]) {
     if (left < share) return weather;

@@ -12,6 +12,8 @@ const CLOUD = "weather-cloud";
 const STREAK = "weather-streak";
 const FLAKE = "weather-flake";
 const LEAF = "weather-leaf";
+/** How long a snowflake is in the air, in milliseconds. */
+const SNOW_LIFE = 7000;
 
 /** Above the villagers and the birds, below the building labels (40). */
 const DEPTH = { shadow: 9, drift: 31, fall: 33, cloud: 34, veil: 35, flash: 36 };
@@ -98,6 +100,7 @@ export class Sky {
   set(weather: Weather): void {
     if (weather === this.weather) return;
     const first = this.weather === null;
+    const was = this.weather;
     this.weather = weather;
     const sky = SKY[weather];
     this.scene.tweens.add({ targets: this.veil, fillAlpha: sky.veil, duration: first ? 0 : 6000 });
@@ -110,7 +113,8 @@ export class Sky {
 
     this.falling?.stop();
     const old = this.falling;
-    if (old) this.scene.time.delayedCall(4000, () => old.destroy());
+    // Left until the last of it has landed: snow is in the air far longer than rain.
+    if (old) this.scene.time.delayedCall(was === "snow" ? SNOW_LIFE + 500 : 4000, () => old.destroy());
     this.falling = null;
     if (weather === "rain" || weather === "storm") {
       const hard = weather === "storm";
@@ -133,7 +137,7 @@ export class Sky {
           emitZone: { type: "random", source: EVERYWHERE } as Phaser.Types.GameObjects.Particles.EmitZoneData,
           speedX: { min: -30, max: 14 },
           speedY: { min: 34, max: 80 },
-          lifespan: 7000,
+          lifespan: SNOW_LIFE,
           frequency: 22,
           quantity: 4,
           scale: { min: 0.8, max: 2.2 },
