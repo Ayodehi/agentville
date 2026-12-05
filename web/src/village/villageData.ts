@@ -3,10 +3,12 @@
 // art replaces the placeholder, set `MAP_IMAGE` and keep these positions in
 // step with the painting.
 
+import type { WorkId } from "../../../shared/works.ts";
+
 export const WORLD = { width: 2040, height: 1360 };
 
-/** Path to a painted map under web/public, or null to draw the placeholder. */
-export const MAP_IMAGE: string | null = "/village/map.png";
+/** Where the painted maps are under web/public, one per look, or null to draw the placeholder. */
+export const MAP_IMAGE: string | null = "/village/map-<look>.webp";
 
 export type BuildingId =
   | "guild"
@@ -85,6 +87,23 @@ export const PIER = { x: 1732, top: SOUTH_ROAD_Y, bottom: 1285 };
 
 export const POND = { x: 270, y: 1262, rx: 122, ry: 56 };
 
+/**
+ * The plots along the south road where the village builds, each with a path
+ * down from the road to the gap in the middle of its top edge. `top` is the
+ * outside of the stone border; `width` is the border's, edge to edge.
+ */
+export const PLOTS = {
+  garden: { x: 552, top: 1140, width: 204 },
+  farm: { x: 917, top: 1140, width: 204 },
+  keep: { x: 1281, top: 1140, width: 204 },
+};
+/** How far into the garden its own path runs, from its top edge: to where the beds' paths cross. */
+const GARDEN_WALK = 74;
+/** How far a villager walks into the keep: a few steps past its gateway. */
+const WORK_WALK = 40;
+/** The farm's scarecrow stands just inside its gate, so villagers stop at the gate. */
+const FARM_WALK = 16;
+
 const LANES = [488, 840, 1196, 1533];
 const GARDEN_TOP = 596;
 
@@ -101,6 +120,10 @@ export const ROADS: Road[] = [
   { width: 26, points: [{ x: POND.x + 5, y: SOUTH_ROAD_Y }, { x: POND.x + 5, y: 1178 }] },
   { width: 26, points: [{ x: LANES[1]!, y: MAIN_ROAD_Y }, { x: LANES[1]!, y: GARDEN_TOP }] },
   { width: 26, points: [{ x: LANES[2]!, y: MAIN_ROAD_Y }, { x: LANES[2]!, y: GARDEN_TOP }] },
+  // The paths down to the three plots; the garden's runs on between its beds.
+  { width: 26, points: [{ x: PLOTS.garden.x, y: SOUTH_ROAD_Y }, { x: PLOTS.garden.x, y: PLOTS.garden.top + GARDEN_WALK }] },
+  { width: 26, points: [{ x: PLOTS.farm.x, y: SOUTH_ROAD_Y }, { x: PLOTS.farm.x, y: PLOTS.farm.top + FARM_WALK }] },
+  { width: 26, points: [{ x: PLOTS.keep.x, y: SOUTH_ROAD_Y }, { x: PLOTS.keep.x, y: PLOTS.keep.top + WORK_WALK }] },
 ];
 
 /** Where the Mayor stands when it has nothing to attend to: before the wellspring, facing the viewer. */
@@ -115,7 +138,7 @@ export const LOREKEEPER_POST = { x: 314 + 72, y: 434 + 46 };
 export const VILLAGE_GATE = { x: 190, y: PLAZA.y + 6 };
 
 /** Where idle villagers stroll to and stand a while, and which way they face there. */
-export const STROLL_SPOTS: Array<{ x: number; y: number; facing: "up" | "down" | "left" | "right" }> = [
+export const STROLL_SPOTS: Array<{ x: number; y: number; facing: "up" | "down" | "left" | "right"; work?: WorkId }> = [
   { x: PLAZA.x - 72, y: PLAZA.y, facing: "right" }, // by the wellspring
   { x: PLAZA.x + 72, y: PLAZA.y, facing: "left" },
   { x: PLAZA.x, y: PLAZA.y + 72, facing: "up" },
@@ -126,6 +149,11 @@ export const STROLL_SPOTS: Array<{ x: number; y: number; facing: "up" | "down" |
   { x: LANES[2]!, y: GARDEN_TOP + 6, facing: "up" },
   { x: LANES[0]!, y: 880, facing: "down" }, // the lanes
   { x: LANES[3]!, y: 880, facing: "down" },
+  // What the village has built, once it has: nobody strolls to a bare plot.
+  { x: PLOTS.garden.x, y: PLOTS.garden.top + GARDEN_WALK - 6, facing: "down", work: "garden" }, // among the beds
+  { x: PLOTS.garden.x, y: PLOTS.garden.top + 14, facing: "down", work: "garden" }, // at its gate
+  { x: PLOTS.farm.x, y: PLOTS.farm.top + FARM_WALK - 4, facing: "down", work: "farm" }, // at the farm's gate
+  { x: PLOTS.keep.x, y: PLOTS.keep.top + WORK_WALK - 6, facing: "down", work: "keep" }, // inside the keep's gateway
 ];
 
 /** Chimney tops on the painted map, in world coordinates, where smoke rises. Filled in once the map is painted. */

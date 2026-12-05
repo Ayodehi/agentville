@@ -370,12 +370,30 @@ export class Residents {
     sprite.setScale(fullScale * (0.4 + 0.6 * shown), fullScale * shown).setAlpha(shown);
     if (sprite instanceof Phaser.GameObjects.Sprite) {
       if (shown < 1) sprite.setTint(0x9fdcff);
-      else sprite.clearTint();
+      else this.shade(resident);
     }
     if (!moment.done) return;
     resident.warp = undefined;
     warp.after?.();
   }
+
+  /** What villagers are tinted after dark: a share of the night's blue, so they dim with the village but stay easy to see. */
+  private nightTint = 0xffffff;
+
+  /** Dim the villagers for the hour. Their names and bubbles are left as they are. */
+  setNightTint(tint: number): void {
+    this.nightTint = tint;
+    for (const resident of this.residents.values()) if (!resident.warp) this.shade(resident);
+  }
+
+  private shade(resident: Resident): void {
+    if (!(resident.sprite instanceof Phaser.GameObjects.Sprite)) return;
+    if (this.nightTint === 0xffffff) resident.sprite.clearTint();
+    else resident.sprite.setTint(this.nightTint);
+  }
+
+  /** What the village has built so far: the stroll spots there are open. */
+  built = new Set<string>();
 
   /** An idle main session at the tavern takes strolls round the village and comes back. */
   private wander(resident: Resident, now: number): void {
@@ -387,6 +405,8 @@ export class Residents {
     for (const other of this.residents.values()) {
       if (other !== resident && !other.gone && other.stroll?.spot != null) taken.add(other.stroll.spot);
     }
+    // A spot at something not yet built is as good as taken.
+    STROLL_SPOTS.forEach((spot, index) => spot.work && !this.built.has(spot.work) && taken.add(index));
     const next = stepStroll(resident.stroll, now, mover.moving, STROLL_SPOTS.length, taken);
     if (next === null) return;
     if (next === "home") return mover.follow(findPath(this.grid, mover, this.spots.claim(agent.id, "tavern")), "up", true);
@@ -518,6 +538,7 @@ export class Residents {
       gone: false,
     };
     this.residents.set(agent.id, resident);
+    this.shade(resident);
     this.noteWork(resident);
 
     // Where it starts: a helper beside its parent; a session seen starting walks in

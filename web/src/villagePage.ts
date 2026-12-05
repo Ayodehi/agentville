@@ -311,11 +311,25 @@ hint.addEventListener("click", () => {
 // Settings for the environment in view: opened from the header, or from a resident's status window.
 const settingsPanel = new SettingsPanel(document.getElementById("settings")!, () => environment);
 document.getElementById("settings-button")!.addEventListener("click", () => settingsPanel.toggle());
+// The season, weather and time of day held in Settings. Weather and time change at once; the season is another
+// painting, so the page is loaded again, coming back to the same tab.
+const REOPEN = "agentville.reopen-settings";
+settingsPanel.onHeld = (held, changed) => {
+  if (changed !== "weather" && changed !== "time" && scene()?.needsReload(held)) {
+    sessionStorage.setItem(REOPEN, "village");
+    location.reload();
+  } else scene()?.setHeld(held);
+};
+if (sessionStorage.getItem(REOPEN)) {
+  sessionStorage.removeItem(REOPEN);
+  settingsPanel.show("village");
+}
 window.addEventListener("agentville:settings", (event) => settingsPanel.show((event as CustomEvent<"mayor" | "messenger" | "tinker" | "lorekeeper">).detail));
 
 // The Chronicle for the environment in view. It is read when the page opens too, for the buildings' levels on the map.
 const chroniclePanel = new ChroniclePanel(document.getElementById("chronicle")!, () => environment);
 chroniclePanel.onLevels = (levels) => scene()?.setBuildingLevels(levels);
+chroniclePanel.onWorks = (stages) => scene()?.setWorks(stages);
 const chronicleButton = document.getElementById("chronicle-button")!;
 chronicleButton.addEventListener("click", () => {
   chroniclePanel.toggle();
@@ -453,6 +467,19 @@ function receive(message: HubMessage): void {
 game.events.once(RESIDENTS_READY, () => {
   scene()!.onPick = (id) => select(id, true);
   residents()!.onEvent = (kind, at) => sound.play(kind, at);
+  scene()!.onWeather = (weather) => sound.setWeather(weather);
+  scene()!.onThunder = () => sound.play("thunder");
+  sound.setWeather(scene()!.weatherNow());
+  scene()!.onNight = (darkness) => sound.setNight(darkness);
+  sound.setNight(scene()!.darkness);
+  // A hidden thing: its sound, and a word to the hub the first time, so the Chronicle can count it.
+  const found = new Set<string>();
+  scene()!.onEgg = (id, cue, at) => {
+    sound.play(cue, at);
+    if (demo || found.has(id) || !environment) return;
+    found.add(id);
+    void hubFetch(`/environments/${environment}/found/${id}`, { method: "POST" }).catch(() => {});
+  };
   void chroniclePanel.load();
   if (demo) {
     const made = demoAgents(demoCount);

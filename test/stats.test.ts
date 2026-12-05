@@ -221,3 +221,41 @@ test("achievement and title ids are unique, and tiers rise", () => {
   assert.equal(new Set(TITLES.map((title) => title.id)).size, TITLES.length);
   for (const achievement of ACHIEVEMENTS) assert.deepEqual(achievement.tiers, [...achievement.tiers].sort((a, b) => a - b), achievement.id);
 });
+
+test("a hidden thing is counted once, and finding them earns Sharp Eyes", () => {
+  const stats = newStats(0);
+  const first = applyFact(stats, { kind: "found", id: "pond" }, 1000);
+  assert.deepEqual(stats.found, { pond: 1000 });
+  assert.equal(first.filter((honour) => honour.kind === "achievement").map((honour) => honour.title).join(), "Sharp Eyes I");
+  assert.equal(applyFact(stats, { kind: "found", id: "pond" }, 2000).filter((honour) => honour.kind === "achievement").length, 0);
+  assert.equal(stats.found.pond, 1000);
+  for (const id of ["birds", "ship", "mine"]) applyFact(stats, { kind: "found", id }, 3000);
+  assert.equal(stats.achievements["sharp-eyes"]?.tier, 2);
+});
+
+test("the garden grows with the longest run of days, and each new stage is announced once", () => {
+  const stats = newStats(0);
+  assert.equal(chronicleView(stats, 0, (folder) => folder).works[0]?.stage, 0);
+  const day = (n: number): number => new Date(2026, 0, n, 12).getTime();
+  const built = (n: number): string[] => applyFact(stats, { kind: "turn", sessionId: "s", project: "/p" }, day(n)).filter((honour) => honour.kind === "work").map((honour) => honour.title);
+  assert.deepEqual(built(1), ["The garden: ground broken"]);
+  assert.deepEqual(built(1), []);
+  assert.deepEqual(built(2), []);
+  assert.deepEqual(built(3), ["The garden: first shoots"]);
+  const view = chronicleView(stats, day(3), (folder) => folder).works[0]!;
+  assert.equal(view.stage, 2);
+  assert.equal(view.next?.figure, 7);
+  // A broken run does not take the garden back: it follows the best run, not the present one.
+  applyFact(stats, { kind: "turn", sessionId: "s", project: "/p" }, day(9));
+  assert.equal(chronicleView(stats, day(9), (folder) => folder).works[0]?.stage, 2);
+});
+
+test("the farm grows with turns finished and the keep with the village's level", () => {
+  const stats = newStats(0);
+  const works = (): Record<string, number> => Object.fromEntries(chronicleView(stats, 0, (folder) => folder).works.map((work) => [work.id, work.stage]));
+  assert.deepEqual(works(), { garden: 0, farm: 0, keep: 0 });
+  stats.lifetime.turns = 100;
+  stats.lifetime.xp = 100 * 5 ** 1.5;
+  assert.equal(works().farm, 2);
+  assert.ok(works().keep! >= 1);
+});

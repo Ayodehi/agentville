@@ -3,9 +3,22 @@
 import * as Phaser from "phaser";
 import { CELL_H, CELL_W, type CharacterManifest } from "../../../shared/characters.ts";
 import { addAmbient } from "./ambient.ts";
+import { addFestiveLights } from "./festive.ts";
+import { Sky } from "./weather.ts";
+import { isLook, lookOf, seasonOfLook, type Look } from "../../../shared/season.ts";
+import { darknessAsked, darknessAt } from "../../../shared/daylight.ts";
+import { WORK_IDS, type WorkId } from "../../../shared/works.ts";
+import { loadHeld, type Held } from "./held.ts";
+import { glowTexture, Night } from "./night.ts";
+import { isWeather, weatherAt, type Weather } from "../../../shared/weather.ts";
+import { addEggs, type EggCue } from "./eggs.ts";
+import type { EggId } from "../../../shared/eggs.ts";
 import { createPlaceholderMap, MAP_TEXTURE } from "./placeholderMap.ts";
 import { Residents, characterTexture } from "./residents.ts";
-import { BUILDINGS, MAP_IMAGE, WORLD, doorOf } from "./villageData.ts";
+import { BUILDINGS, MAP_IMAGE, PLOTS, WORLD, doorOf } from "./villageData.ts";
+
+/** How many stages each work has pictures for. */
+const WORK_STAGES = 5;
 import { buildWalkGrid, type WalkGrid } from "./walkGrid.ts";
 
 const MAX_ZOOM = 4;
@@ -21,6 +34,14 @@ export class VillageScene extends Phaser.Scene {
   residents?: Residents;
   /** Set by the page: called with the resident clicked, or null for empty ground. */
   onPick?: (id: string | null) => void;
+  /** Which painting of the village is shown. */
+  look: Look = "summer";
+  /** The weather changed (and once at the start). */
+  onWeather?: (weather: Weather) => void;
+  /** Lightning struck: the thunder is due. */
+  onThunder?: () => void;
+  /** One of the hidden things was set off. */
+  onEgg?: (id: EggId, cue: EggCue, at: { x: number; y: number }) => void;
   /** The resident the camera is keeping in view. */
   private following: string | null = null;
   private minZoom = 1;
@@ -37,7 +58,15 @@ export class VillageScene extends Phaser.Scene {
   }
 
   preload(): void {
-    if (MAP_IMAGE) this.load.image(MAP_TEXTURE, MAP_IMAGE);
+    // The painting for the time of year, unless another is held in Settings. `?season=winter` (or spring, summer, autumn, festive) shows another once.
+    const asked = new URLSearchParams(location.search).get("season") ?? "";
+    this.held = loadHeld();
+    this.look = isLook(asked) ? asked : (this.held.season ?? lookOf(new Date()));
+    if (MAP_IMAGE) this.load.image(MAP_TEXTURE, `/village/map-${this.look}.webp`);
+    if (MAP_IMAGE) this.load.image(glowTexture(this.look), `/village/glow-${this.look}.webp`);
+    // What the village builds has a second set of pictures for when it is under snow.
+    const snowy = seasonOfLook(this.look) === "winter" ? "-winter" : "";
+    for (const id of WORK_IDS) for (let stage = 1; stage <= WORK_STAGES; stage++) this.load.image(`${id}-${stage}`, `/village/works/${id}-${stage}${snowy}.webp`);
     // The manifest lists the character sheets; queue each one as soon as it arrives.
     this.load.json(MANIFEST, `${CHARACTERS}/manifest.json`);
     this.load.once(`filecomplete-json-${MANIFEST}`, (_key: string, _type: string, manifest: CharacterManifest) => {
@@ -58,6 +87,13 @@ export class VillageScene extends Phaser.Scene {
     this.add.image(0, 0, MAP_TEXTURE).setOrigin(0).setDisplaySize(WORLD.width, WORLD.height);
 
     addAmbient(this, MAP_IMAGE !== null);
+    if (MAP_IMAGE && this.look === "festive") addFestiveLights(this);
+    this.addSky();
+    this.addNight();
+    // `?garden=3` (or farm, keep) shows that work at that stage, for looking the stages over.
+    const query = new URLSearchParams(location.search);
+    const asked = Object.fromEntries(WORK_IDS.filter((id) => /^[0-9]$/.test(query.get(id) ?? "")).map((id) => [id, Number(query.get(id))]));
+    this.setWorks(asked, true);
     this.addLabels();
     this.setUpCamera();
 
@@ -69,8 +105,83 @@ export class VillageScene extends Phaser.Scene {
       if (this.textures.exists(key)) this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
     this.residents = new Residents(this, characters, this.walkGrid);
+    this.residents.built = this.built;
+    this.residents.setNightTint(this.nightTint);
+    const outlineEggs = addEggs(this, seasonOfLook(this.look), {
+      taken: (x, y) => this.residents?.pick(x, y) != null,
+      found: (id, cue, at) => this.onEgg?.(id, cue, at),
+    });
+    // With the walk grid (G), for checking the layout: where the hidden things are.
+    this.input.keyboard?.on("keydown-G", outlineEggs);
     this.game.events.emit(RESIDENTS_READY);
   }
+
+  /** What Settings holds the village at, if anything. */
+  private held: Held = {};
+  private lookAgain: Array<() => void> = [];
+
+  /**
+   * Hold the weather and time of day as Settings now asks, at once. The season
+   * is a different painting, so it changes when the page is next loaded.
+   */
+  setHeld(held: Held): void {
+    this.held = held;
+    for (const look of this.lookAgain) look();
+  }
+
+  /** Whether the painting showing is not the one this choice would show, so the page must be loaded again. */
+  needsReload(held: Held): boolean {
+    const asked = new URLSearchParams(location.search).get("season") ?? "";
+    return this.look !== (isLook(asked) ? asked : (held.season ?? lookOf(new Date())));
+  }
+
+  /** The weather, looked at again each minute, unless Settings holds one. `?weather=rain` (or clear, cloudy, storm, snow) shows one once. */
+  private addSky(): void {
+    const sky = (this.sky = new Sky(this, seasonOfLook(this.look)));
+    sky.onThunder = () => this.onThunder?.();
+    const asked = new URLSearchParams(location.search).get("weather") ?? "";
+    let shown: Weather | null = null;
+    const look = (): void => {
+      const weather = isWeather(asked) ? asked : (this.held.weather ?? weatherAt(new Date(), seasonOfLook(this.look)));
+      sky.set(weather);
+      if (weather !== shown) this.onWeather?.((shown = weather));
+    };
+    look();
+    this.lookAgain.push(look);
+    this.time.addEvent({ delay: 60_000, loop: true, callback: look });
+    // Whoever listens for the weather may start after it was first set.
+    this.weatherNow = () => shown;
+  }
+
+  /** Day and night by the clock, looked at again each minute, unless Settings holds a time. `?time=night` (or day, dusk, dawn, 21:30) shows one once. */
+  private addNight(): void {
+    const night = new Night(this, this.look, seasonOfLook(this.look));
+    const asked = darknessAsked(new URLSearchParams(location.search).get("time") ?? "", seasonOfLook(this.look));
+    const look = (): void => {
+      const season = seasonOfLook(this.look);
+      const darkness = asked ?? (this.held.time ? darknessAsked(this.held.time, season) : null) ?? darknessAt(new Date(), season);
+      night.set(darkness);
+      // What stands above the shade dims with it: clouds nearly as much, villagers about half.
+      this.sky?.dim(Night.tint(darkness, 0.85));
+      this.nightTint = Night.tint(darkness, 0.5);
+      this.residents?.setNightTint(this.nightTint);
+      if (darkness !== this.darkness) this.onNight?.((this.darkness = darkness));
+    };
+    look();
+    this.lookAgain.push(look);
+    this.time.addEvent({ delay: 60_000, loop: true, callback: look });
+  }
+
+  private sky?: Sky;
+  private nightTint = 0xffffff;
+
+  /** How dark it is now, 0 (day) to 1 (night). */
+  darkness = 0;
+  /** Told when it gets darker or lighter. */
+  onNight?: (darkness: number) => void;
+
+  /** The weather showing now. */
+  weatherNow: () => Weather | null = () => null;
 
   /**
    * Building names. Over the placeholder they are always shown; over a painted
@@ -125,6 +236,37 @@ export class VillageScene extends Phaser.Scene {
       purpose!.setScale(scale).setY(y);
     }
   }
+
+  /**
+   * What the village has built so far: each work at its stage, over its plot.
+   * Stages asked for in the address (`held`) are kept whatever the Chronicle says.
+   */
+  setWorks(stages: Partial<Record<WorkId, number>>, held = false): void {
+    for (const id of WORK_IDS) {
+      if (this.worksHeld.has(id) && !held) continue;
+      if (held && stages[id] === undefined) continue;
+      if (held) this.worksHeld.add(id);
+      const stage = Math.max(0, Math.min(WORK_STAGES, stages[id] ?? 0));
+      if (stage > 0) this.built.add(id);
+      else this.built.delete(id);
+      if (stage === (this.workStage.get(id) ?? 0)) continue;
+      this.workStage.set(id, stage);
+      this.works.get(id)?.destroy();
+      this.works.delete(id);
+      const key = `${id}-${stage}`;
+      if (stage === 0 || !this.textures.exists(key)) continue;
+      this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      // Every stage is drawn to one scale and stands on the bottom of its stone border: taller ones rise above the plot.
+      const first = this.textures.get(`${id}-1`).getSourceImage();
+      const scale = PLOTS[id].width / first.width;
+      this.works.set(id, this.add.image(PLOTS[id].x, PLOTS[id].top + first.height * scale, key).setOrigin(0.5, 1).setScale(scale).setDepth(1));
+    }
+    if (this.residents) this.residents.built = this.built;
+  }
+  private works = new Map<WorkId, Phaser.GameObjects.Image>();
+  private workStage = new Map<WorkId, number>();
+  private worksHeld = new Set<WorkId>();
+  private built = new Set<string>();
 
   /** Show each building's level in the Chronicle as pips after what is done there. */
   setBuildingLevels(levels: Record<string, number>): void {

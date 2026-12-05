@@ -44,6 +44,8 @@ export class ChroniclePanel {
   private loading = false;
   /** Told the buildings' levels whenever they are read, so the map can show them. */
   onLevels?: (levels: Record<string, number>) => void;
+  /** Told how far along each of the village's works is, whenever the Chronicle is read. */
+  onWorks?: (stages: Record<string, number>) => void;
 
   constructor(
     private root: HTMLElement,
@@ -97,6 +99,7 @@ export class ChroniclePanel {
       this.view = view;
       this.problem = "";
       this.onLevels?.(Object.fromEntries(view.buildings.map((building) => [building.place, building.level])));
+      this.onWorks?.(Object.fromEntries((view.works ?? []).map((work) => [work.id, work.stage])));
     } catch {
       this.problem = "The Chronicle could not be read from the hub.";
     } finally {
@@ -237,6 +240,18 @@ export class ChroniclePanel {
       level.title = `Level ${building.level}`;
       const progress = el("div", "progress");
       progress.append(bar(building.count, building.next ?? building.count), el("small", "", building.next === null ? `${whole(building.count)} pieces of work` : `${whole(building.count)} of ${whole(building.next)} for level ${building.level + 1}`));
+      row.append(words, level, progress);
+      body.append(row);
+    }
+    // What the village is building on its plots, after the buildings it has always had.
+    for (const work of view.works ?? []) {
+      const row = el("div", "building");
+      const words = el("div", "words");
+      words.append(el("strong", "", work.name), el("small", "", work.title ?? "A bare plot, waiting"));
+      const level = el("span", "pips", "◆".repeat(work.stage));
+      level.title = `Stage ${work.stage} of ${work.stages}`;
+      const progress = el("div", "progress");
+      progress.append(bar(work.value, work.next?.figure ?? work.value), el("small", "", work.next ? `${work.next.title}: ${work.next.what.toLowerCase()}` : "Finished"));
       row.append(words, level, progress);
       body.append(row);
     }

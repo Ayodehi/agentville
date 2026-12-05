@@ -56,6 +56,7 @@ import { parseTinker, Tinker, TINKER_NAME, tinkerDir } from "./tinker.ts";
 import { achievementsText, daysText, Lorekeeper, lorekeeperDir, parseLorekeeper, recordsText, totalsText } from "./lorekeeper.ts";
 import { handleLorekeeperMcp, type LorekeeperToolHost } from "./residentTools.ts";
 import { dayKey } from "../shared/stats.ts";
+import { isEgg } from "../shared/eggs.ts";
 import { clip } from "../shared/describe.ts";
 import { connectorFindings, hookFindings, listConnectors, signInFindings, type ConnectorState } from "./upkeep.ts";
 import { signInWarnings } from "./residents.ts";
@@ -266,7 +267,7 @@ function herald(environmentId: string): string | undefined {
   return (lorekeepers.get(environmentId) ?? mayors.get(environmentId))?.agent.id;
 }
 
-const HONOUR_WORD: Record<Honour["kind"], string> = { achievement: "Achievement", level: "Level", building: "Building", title: "Title" };
+const HONOUR_WORD: Record<Honour["kind"], string> = { achievement: "Achievement", level: "Level", building: "Building", title: "Title", work: "Built" };
 
 /** Add facts to a village's book, and announce in the village whatever they earned. */
 function count(environmentId: string | undefined, facts: Fact[], now: number): void {
@@ -1924,6 +1925,13 @@ function route(req: IncomingMessage, res: ServerResponse): void {
       if (!res.headersSent) res.writeHead(500).end();
     });
     return;
+  }
+  // Something hidden in the village was clicked on: POST /environments/<id>/found/<egg>. Counted once each.
+  const finding = path?.match(/^\/environments\/([a-z0-9-]+)\/found\/([a-z-]{1,32})$/);
+  if (finding && req.method === "POST") {
+    if (!sameOrigin(req) || !chronicles.has(finding[1]!) || !isEgg(finding[2]!)) return deny(res);
+    count(finding[1]!, [{ kind: "found", id: finding[2]! }], Date.now());
+    return void res.writeHead(204).end();
   }
   const reading = path?.match(/^\/environments\/([a-z0-9-]+)\/stats$/);
   if (reading && req.method === "GET") {

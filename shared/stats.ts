@@ -5,6 +5,7 @@
 
 import { ACHIEVEMENTS, TITLES } from "./achievements.ts";
 import { buildingLevel, levelOf, PROMPT_SECONDS, SWIFT_SECONDS, tierXp, XP } from "./levels.ts";
+import { stageOf, WORKS } from "./works.ts";
 import { PLACE_NAME, type Place } from "./places.ts";
 
 export interface Counters {
@@ -76,11 +77,13 @@ export interface Stats {
   records: { cleanRun: number; crowd: number; quickestAnswer: number | null; busiestDay: { day: string; turns: number } | null };
   /** By achievement id: the tier reached and when each tier was. */
   achievements: Record<string, { tier: number; at: number[] }>;
+  /** Hidden things found in the village, by id, and when. */
+  found: Record<string, number>;
   visits: Record<string, Visit>;
 }
 
 export function newStats(now: number): Stats {
-  return { version: 1, since: now, lifetime: noCounters(), days: {}, projects: {}, streak: { days: 0, best: 0, lastDay: null }, run: 0, records: { cleanRun: 0, crowd: 0, quickestAnswer: null, busiestDay: null }, achievements: {}, visits: {} };
+  return { version: 1, since: now, lifetime: noCounters(), days: {}, projects: {}, streak: { days: 0, best: 0, lastDay: null }, run: 0, records: { cleanRun: 0, crowd: 0, quickestAnswer: null, busiestDay: null }, achievements: {}, found: {}, visits: {} };
 }
 
 export type Fact =
@@ -98,13 +101,15 @@ export type Fact =
   | { kind: "background"; sessionId: string; project: string }
   | { kind: "mail"; sessionId: string; project: string }
   | { kind: "mended" }
+  /** One of the village's hidden things, clicked on in the page. */
+  | { kind: "found"; id: string }
   /** The session's running total of tokens written; the difference from the last one seen is counted. */
   | { kind: "tokens"; sessionId: string; project: string; total: number }
   | { kind: "crowd"; count: number };
 
 /** Something earned, to be announced in the village. */
 export interface Honour {
-  kind: "achievement" | "level" | "building" | "title";
+  kind: "achievement" | "level" | "building" | "title" | "work";
   title: string;
   detail: string;
   /** The session whose work earned it, when there is one. */
@@ -136,7 +141,7 @@ function visitOf(stats: Stats, sessionId: string, project: string, now: number):
 export function applyFact(stats: Stats, fact: Fact, now: number, quiet = false): Honour[] {
   const honours: Honour[] = [];
   const day = dayKey(now);
-  const before = { level: levelOf(stats.lifetime.xp), buildings: { ...stats.lifetime.byPlace } };
+  const before = { level: levelOf(stats.lifetime.xp), buildings: { ...stats.lifetime.byPlace }, works: WORKS.map((work) => stageOf(work, stats)) };
   const sessionId = "sessionId" in fact ? fact.sessionId : undefined;
   const project = "project" in fact ? (fact.project as string | undefined) : undefined;
   const visit = sessionId !== undefined && fact.kind !== "session-end" && project !== undefined ? visitOf(stats, sessionId, project, now) : undefined;
@@ -222,6 +227,9 @@ export function applyFact(stats: Stats, fact: Fact, now: number, quiet = false):
     case "mended":
       add("mended");
       break;
+    case "found":
+      stats.found[fact.id] ??= now;
+      break;
     case "tokens": {
       // Counted from the first sighting only for a session the book saw arrive;
       // for one already here, the first total is where counting starts. A smaller
@@ -269,6 +277,10 @@ export function applyFact(stats: Stats, fact: Fact, now: number, quiet = false):
     const level = levelOf(stats.projects[project]!.xp);
     if (level > projectBefore) honours.push({ kind: "level", title: `Project level ${level}`, detail: project, sessionId });
   }
+  WORKS.forEach((work, index) => {
+    const stage = stageOf(work, stats);
+    if (stage > before.works[index]!) honours.push({ kind: "work", title: `${work.name}: ${work.stages[stage - 1]!.toLowerCase()}`, detail: work.what(work.steps[stage - 1]!), sessionId });
+  });
   const level = levelOf(stats.lifetime.xp);
   if (level > before.level) honours.push({ kind: "level", title: `Village level ${level}`, detail: `${stats.lifetime.xp} experience`, sessionId });
 

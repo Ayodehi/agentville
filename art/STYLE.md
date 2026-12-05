@@ -29,12 +29,32 @@ glowing rune channels down every road (events travel along them), a summoning
 circle outside the guild hall (where subagents appear), a tavern built around
 an oak, and a stone arch on the west road (where new sessions arrive).
 
+The seasons: `art/map-plots-final-prompt.txt` adds the three building plots
+to the summer map; `art/map-spring-prompt.txt`, `map-autumn-prompt.txt` and
+`map-winter-prompt.txt` re-render that map for each season, and
+`map-festive-prompt.txt` dresses the winter one. Each uses the map it starts
+from as its reference image, at 4k and high quality. Keep the PNG render (it
+is what the next re-render starts from) and put it into the village with
+`npm run map -- <render.png> <season>`, which saves it as
+`web/public/village/map-<season>.webp`, about a fifth of the size. After
+replacing any map, run `npm run glow` so its windows shine at night; after
+replacing the festive map, also `npm run lights` so the glows sit on its
+lanterns.
+
+What the village builds: each work's stages are drawn as one sheet, a single
+row on a transparent background, so they share a layout
+(`art/garden-sheet-prompt.txt`, with a crop of the empty plot as the reference
+image; the farm and the keep add the garden's sheet as a second reference so
+they match its layout; `art/<work>-winter-sheet-prompt.txt` re-renders a sheet
+under snow). `npm run works -- <sheet.png> <work> [-winter]` cuts a sheet into
+`web/public/village/works/<work>-<stage>[-winter].webp`.
+
 Working method:
 
 1. Ask for several low-resolution drafts first; they are cheap.
 2. Pick one, then render it at full resolution.
-3. Save it as `web/public/village/map.png` and set `MAP_IMAGE` in
-   `web/src/village/villageData.ts` to `"/village/map.png"`.
+3. Put it into the village with `npm run map -- <render.png> summer` (and
+   re-render the other seasons from it), then `npm run glow`.
 4. Open the village, press `G`, and check the green walkable area sits on the
    painted roads and each white dot sits at a door. Adjust building positions
    in `villageData.ts` where the painting drifted from the reference.
