@@ -7,6 +7,42 @@ Notable changes to Agentville. The format follows
 
 ### Added
 
+- Seasons. The village is painted four times over and shows the one for the
+  month: spring from March, summer from June, autumn from September, winter
+  from December. Through December the winter village is dressed for its
+  festival, with lanterns that glow and slowly brighten and dim.
+  `?season=spring` (or `summer`, `autumn`, `winter`, `festive`) shows another.
+- Weather: drifting clouds and their shadows, rain, storms with lightning, and
+  snow in winter, with blossom on the wind in spring and leaves in autumn. The
+  hub looks nothing up: the weather is worked out from the date and hour, so
+  every screen shows the same sky, and it changes at most every three hours.
+  Rain, wind and thunder are heard once you have generated those sounds.
+  `?weather=rain` (or `clear`, `cloudy`, `storm`, `snow`) holds it there.
+- Day and night, by the clock on your computer: the village dims to a deep
+  blue after dark, warm at dusk and dawn, and its windows and lanterns shine.
+  Nights are long in winter and short in summer, and there are fireflies in
+  spring and summer.
+  Villagers dim only a little and their names not at all, so they stay easy
+  to read. Night has its own background sound once generated. `?time=night`
+  (or `day`, `dusk`, `dawn`, or a time such as `21:30`) holds it there.
+- Settings, Village tab: hold the village at a season, a weather or a time of
+  day of your choosing. It stays that way in that browser until you set it
+  back to Automatic or press Clear. The `?season=`, `?weather=` and `?time=`
+  addresses still work, for a single look.
+- Three plots along the south road, each with a path, where the village
+  builds as it is used. Each work has five stages and never goes backwards:
+  the garden grows with your longest run of days worked (1, 3, 7, 14, 30),
+  the farm with turns finished (25, 100, 400, 1,500, 5,000) and the keep with
+  the village's level (5, 10, 20, 35, 50). A new stage is announced like an
+  achievement, the Chronicle's Buildings tab shows how far along each is, and
+  idle villagers stroll down to whatever has been built. Each has a second
+  set of pictures for winter. `?garden=3`, `?farm=3` or `?keep=3` shows a
+  stage.
+- Hidden things in the village. Clicking on certain parts of the map sets off
+  something small: twelve to find, starting with the birds. Each has a sound
+  cue of its own once you have generated it (`npm run sounds`). The Chronicle
+  counts how many you have found ("Sharp Eyes") without saying where the rest
+  are. `G` outlines them, with the walkable ground, for checking the layout.
 - The Chronicle: stats, levels and achievements. The hub now counts what the
   village does and keeps it, per environment, in
   `<config dir>/agentville/stats.json` (numbers and folder paths only).

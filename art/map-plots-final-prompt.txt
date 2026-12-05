@@ -1,0 +1,7 @@
+Re-render the first image, a pixel art village map, at high resolution with the same sharp, clean hand-placed pixels. Keep it identical: all eleven buildings, every road, the glowing blue rune channels, the crystal wellspring in the round plaza, the stone archway, the two garden benches, the pond with its jetty, the mine entrance, the sea with its pier and moored boat, and the trees stay exactly where they are in the first image, with the same designs, colours and palette, and every door in the same position.
+
+One change, taken from the second image: in the strip of forest along the bottom, below the long lower road, add the three empty building plots exactly where the second image has them, each a neat rectangle of bare tilled earth edged with a low border of small stones and completely empty, and the three short dirt paths with their glowing blue rune channels that join each plot to the lower road. Keep trees and flowers between the plots and along the bottom edge as in the second image.
+
+No smoke or steam anywhere, leaving clean chimney tops. Keep the roads completely clear of objects.
+
+Style: top-down 16-bit era fantasy RPG pixel art, three-quarter overhead view, limited warm saturated palette, soft dithering, dark one-pixel outlines, light from the upper left. No text, no labels, no people, no user interface, no border.

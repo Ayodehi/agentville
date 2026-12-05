@@ -4,6 +4,7 @@
 import { achievementViews, TITLES, type AchievementView } from "./achievements.ts";
 import { BUILDING_STEPS, buildingLevel, progress } from "./levels.ts";
 import { PLACE_NAME, PLACE_WORK, PLACES, type Place } from "./places.ts";
+import { workViews, type WorkView } from "./works.ts";
 import { dayKey, liveStreak, noCounters, type Counters, type Stats, type Visit } from "./stats.ts";
 
 export interface ChronicleView {
@@ -20,6 +21,8 @@ export interface ChronicleView {
   projects: Array<{ folder: string; name: string; level: number; counters: Counters }>;
   buildings: Array<{ place: Place; name: string; work: string; count: number; level: number; next: number | null }>;
   achievements: AchievementView[];
+  /** What the village is building, and how far along each is. */
+  works: WorkView[];
   /** The Lorekeeper's latest entry on a day that is over, where he writes them. */
   entry?: { day: string; text: string };
 }
@@ -52,6 +55,7 @@ export function chronicleView(stats: Stats, now: number, nameOf: (folder: string
       return { place, name: PLACE_NAME[place], work: PLACE_WORK[place], count, level, next: BUILDING_STEPS[level] ?? null };
     }),
     achievements: achievementViews(stats, today),
+    works: workViews(stats),
   };
 }
 

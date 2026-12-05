@@ -33,6 +33,7 @@ function read(text: string, now: number): Stats {
     run: typeof kept.run === "number" ? kept.run : 0,
     records: { ...fresh.records, ...(kept.records ?? {}) },
     achievements: kept.achievements ?? {},
+    found: kept.found ?? {},
     visits: Object.fromEntries(Object.entries(kept.visits ?? {}).map(([id, visit]) => [id, { ...visit, counters: whole(visit.counters) }])),
   };
 }

@@ -45,6 +45,8 @@ Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
   of days, records, projects and achievements. Experience comes from outcomes,
   not from tool calls or tokens. It is one small file per environment on your
   own machine.
+- **Things to find.** Not everything on the map is scenery. Try clicking
+  on it.
 - **Answer them.** When a session asks for permission to use a tool, or asks
   a multiple-choice question, the same question appears in the village. Allow
   it, refuse it with a reason, or pick your answers there. The terminal's own

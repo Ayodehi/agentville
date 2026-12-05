@@ -2,6 +2,7 @@
 // and the figures at which a tier is earned. To add one, add a row. Titles are
 // the same idea for one villager's visit. All names are the village's own.
 
+import { EGGS } from "./eggs.ts";
 import type { Counters, Stats } from "./stats.ts";
 
 export interface Achievement {
@@ -40,6 +41,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: "long-watch", name: "Long Watch", what: (n) => `${s(n, "piece")} of work left running in the background`, metric: (stats) => stats.lifetime.background, tiers: [5, 25, 100, 500] },
   { id: "mended", name: "Mended", what: (n) => `${s(n, "issue")} at the Tinkerer's desk resolved`, metric: (stats) => stats.lifetime.mended, tiers: [1, 5, 20] },
   { id: "word-from-the-square", name: "Word from the Square", what: (n) => `${s(n, "question")} answered from the village itself`, metric: (stats) => stats.lifetime.answeredHere, tiers: [1, 10, 50, 250] },
+  { id: "sharp-eyes", name: "Sharp Eyes", what: (n) => (n >= EGGS.length ? "Every hidden thing in the village found" : `${s(n, "hidden thing")} found in the village`), metric: (stats) => Object.keys(stats.found).length, tiers: [1, 4, 8, EGGS.length] },
 ];
 
 /** A title a villager earns during one visit. */

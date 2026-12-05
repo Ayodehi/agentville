@@ -1,0 +1,10 @@
+A sprite sheet of five pixel art sprites in a single row on a fully transparent background, evenly spaced in five equal columns with clear empty space between them, nothing overlapping. Each sprite is the same small village garden seen at a later stage of its making, drawn in exactly the art style, palette, pixel size, lighting and three-quarter overhead viewing angle of the reference image, which shows the empty plot the garden is built on: a rectangle of bare earth, wider than it is tall, edged with a low border of small rounded stones, with a gap in the middle of the top edge where the path comes in. Every sprite keeps that same stone border, the same rectangle and the same size, and shows only the plot and what stands on it: no grass, no trees and no ground outside the border.
+
+From left to right:
+1. Just begun: the earth freshly dug into four neat beds, wooden stakes with string marking them out, a spade stuck in the soil, a wheelbarrow, and a few tiny green seedlings.
+2. Sprouting: the four beds full of rows of small green plants, a few first flowers, a watering can, and a short narrow gravel path down the middle from the gap in the top edge.
+3. In bloom: the beds bright with red, yellow, pink and blue flowers, the gravel path, a low wooden picket fence inside the stone border, and a small wooden bench.
+4. Flourishing: all of that, fuller and taller, plus a wooden arch covered in climbing roses over the entrance at the top, a stone birdbath where the paths cross, and a small fruit tree in one corner.
+5. A grand garden: all of that at its richest, plus a little stone fountain with blue water in place of the birdbath, two lantern posts, clipped round topiary bushes, and butterflies of a few pixels over the flowers.
+
+Style: top-down 16-bit era fantasy RPG pixel art, three-quarter overhead view, crisp hand-placed pixels, limited warm saturated palette, soft dithering, dark one-pixel outlines, light from the upper left. No text, no numbers, no labels, no people, no user interface, no border, no drop shadows on the background. Original designs.
