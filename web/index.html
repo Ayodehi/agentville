@@ -213,7 +213,7 @@
       .who-line { display: flex; align-items: center; min-width: 0; }
       .who .state { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.72rem; }
       .who small { color: var(--dim); font-weight: normal; }
-      .engine-badge { flex: none; margin-left: 0.35rem; padding: 0 0.3rem; border: 1px solid var(--dim); border-radius: 0.25rem; color: var(--dim); font-size: 0.66rem; font-weight: normal; vertical-align: middle; }
+      .engine-badge { flex: none; margin-left: 0.35rem; padding: 0 0.3rem; border: 1px solid var(--dim); border-radius: 0.25rem; color: var(--dim); font-size: 0.66rem; font-weight: normal; white-space: nowrap; box-sizing: border-box; max-width: 4.5rem; overflow: hidden; text-overflow: ellipsis; }
       .renamable { cursor: text; border-bottom: 1px dashed rgba(201, 164, 92, 0.5); align-self: flex-start; }
       dd.project { cursor: text; }
       dd.project small { color: var(--dim); }

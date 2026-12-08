@@ -79,6 +79,8 @@ export function restoreState(state: HubState, text: string, now: number, knownEn
     if (agent.kind === "subagent" && !saved.agents.some((other) => other.id === agent.sessionId)) continue;
     state.agents.set(agent.id, { ...agent, currentAction: null });
     restored.push(agent);
+    // Another engine's session stays its own after a restart, so another's model is still not taken.
+    if (agent.kind === "main" && typeof agent.engine === "string" && agent.engine && agent.engine !== "claude") state.sessionEngine.set(agent.id, { engine: agent.engine, model: typeof agent.model === "string" ? agent.model : null });
   }
   const back = new Set(restored.map((agent) => agent.id));
   const pairs = <T>(list: unknown): Array<[string, T]> => (Array.isArray(list) ? (list as Array<[string, T]>).filter((pair) => Array.isArray(pair) && back.has(pair[0])) : []);

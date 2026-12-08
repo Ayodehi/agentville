@@ -11,6 +11,9 @@ import type { EngineContext, EngineEvent } from "./types.ts";
 /** Session and agent ids become villager ids and parts of URLs, so they must be plain names. */
 const PLAIN = /^[A-Za-z0-9_-]{1,128}$/;
 
+/** The longest posted model that is read. A longer one is ignored, which keeps the cleaning work bounded without cutting meaningful text. */
+const MODEL_WINDOW = 4096;
+
 /** What the status window shows for a villager from another engine. Claude Code's come from its transcript instead. */
 export interface EngineFacts {
   engine: string;
@@ -54,6 +57,13 @@ function validFields(event: EngineEvent): boolean {
     if (!fields.input || typeof fields.input !== "object" || Array.isArray(fields.input)) return false;
     for (const value of Object.values(fields.input)) if (value !== undefined && typeof value !== "string") return false;
   }
+  // Only a usage event carries tokens that are used; null means none.
+  if (fields.kind === "usage") {
+    for (const key of ["contextTokens", "outputTokens"] as const) {
+      const value = fields[key];
+      if (value !== undefined && value !== null && !(Number.isSafeInteger(value) && (value as number) >= 0)) return false;
+    }
+  }
   switch (event.kind) {
     case "reply": return typeof event.text === "string";
     case "tool-start":
@@ -75,19 +85,25 @@ function validFields(event: EngineEvent): boolean {
 /** `seen` is handed each hook-shaped event after it has been applied, for whoever counts them. */
 export function applyEngineEvent(state: HubState, ledger: EngineLedger, context: EngineContext, raw: EngineEvent, now: number, seen?: (hook: HookEvent, now: number) => void): StateMessage[] {
   if (!raw || !validFields(raw)) return [];
-  const cleaned = typeof raw.model === "string" ? raw.model.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim() : "";
-  const points = Array.from(cleaned);
-  const model = (points.length > 80 ? `…${points.slice(-79).join("")}` : cleaned) || null;
+  if (typeof raw.session !== "string" || !PLAIN.test(raw.session)) return [];
+  if (raw.agent !== undefined && !(typeof raw.agent === "string" && PLAIN.test(raw.agent))) return [];
+  // Tabs and line breaks become spaces before the other control and format characters go, so words stay apart.
+  const text = typeof raw.model === "string" && raw.model.length <= MODEL_WINDOW ? raw.model : "";
+  const cleaned = text.replace(/[\t\n\v\f\r\u0085\u2028\u2029]/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
+  // Two UTF-16 units per code point at most, so only the last 160 units can matter to the last 79 points.
+  const points = Array.from(cleaned.length > 160 ? cleaned.slice(-160) : cleaned);
+  let model = (cleaned.length > 160 || points.length > 80 ? `…${points.slice(-79).join("")}` : cleaned) || null;
+  // A session belongs to the engine and village that first posted it; another's model is not taken.
+  const owner = state.sessionEngine.get(raw.session);
+  const mine = !owner || (owner.engine === context.engine && state.sessionEnvironment.get(raw.session) === context.environment);
+  if (!mine) model = null;
   const event = { ...raw, model: model ?? undefined };
-  if (typeof event.session !== "string" || !PLAIN.test(event.session)) return [];
-  if (event.agent !== undefined && !(typeof event.agent === "string" && PLAIN.test(event.agent))) return [];
   const id = event.agent ? subagentKey(event.session, event.agent) : event.session;
 
   // Facts without a villager would have no quiet-session sweep to remove them.
   if (["reply", "usage", "resumed", "subagent-stop"].includes(event.kind) && !state.agents.has(id)) {
     // A model change for a session already seen is kept, since the adapter will not repeat it when the villager returns.
-    const seen = state.sessionEngine.get(event.session);
-    if (event.kind === "usage" && model && !event.agent && seen) seen.model = model;
+    if (event.kind === "usage" && model && !event.agent && owner) owner.model = model;
     return [];
   }
 
@@ -123,7 +139,7 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
       break;
     case "usage":
       if (typeof event.contextTokens === "number") facts.contextTokens = event.contextTokens;
-      if (typeof event.outputTokens === "number") facts.outputTokens += event.outputTokens;
+      if (typeof event.outputTokens === "number") facts.outputTokens = Math.min(facts.outputTokens + event.outputTokens, Number.MAX_SAFE_INTEGER);
       break;
     case "resumed":
       out.push(...resume(state, id, now));
@@ -135,7 +151,6 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
     const meta = event.kind === "subagent-start" ? { ...(event.description ? { description: event.description } : {}), ...(event.type ? { agentType: event.type } : {}) } : undefined;
     out.push(...applyEvent(state, hook, now, meta));
     seen?.(hook, now);
-    if (event.kind === "subagent-start") factsFor(ledger, id, context.engine).model ??= known.model;
     if (event.kind === "session-end") for (const key of [...ledger.keys()]) if (key === event.session || key.startsWith(`${event.session}:`)) ledger.delete(key);
   } else if (modelChanged && agent && !out.some((message) => message.type === "agent-upsert" && message.agent.id === id)) {
     out.push({ type: "agent-upsert", agent: { ...agent } });

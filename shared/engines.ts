@@ -12,9 +12,9 @@ export const ENGINE_LABELS = {
 
 /** The badge for an agent's engine, or null for Claude Code. An engine without a label here shows its own name. */
 export function engineBadge(agent: Pick<Agent, "engine">): string | null {
-  const engine = agent.engine ?? "claude";
-  if (engine === "claude") return null;
-  if (!engine.trim()) return null;
+  // A saved village file can hold anything; only a string names an engine.
+  const engine = typeof agent.engine === "string" ? agent.engine.trim() : "claude";
+  if (!engine || engine === "claude") return null;
   // Own keys only: "constructor" is an engine name, not Object's.
   return Object.hasOwn(ENGINE_LABELS, engine) ? ENGINE_LABELS[engine as keyof typeof ENGINE_LABELS] : engine;
 }
@@ -26,6 +26,6 @@ export function engineBadge(agent: Pick<Agent, "engine">): string | null {
  */
 export function modelLabel(model: unknown): string | null {
   if (typeof model !== "string") return null;
-  const name = model.replace(/^.*\//, "").trim().replace(/^claude-/, "");
+  const name = model.slice(model.lastIndexOf("/") + 1).trim().replace(/^claude-/, "").trim();
   return name || null;
 }

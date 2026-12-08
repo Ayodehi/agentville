@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ADAPTERS } from "../hub/engines/registry.ts";
 import { ENGINE_LABELS, engineBadge, modelLabel } from "../shared/engines.ts";
@@ -43,4 +44,25 @@ test("an engine named like an Object property is shown by its name, and a blank 
 test("a model that is not a string is no model", () => {
   for (const model of [12345, {}, [], true]) assert.equal(modelLabel(model), null);
   assert.equal(modelLabel("x/ y"), "y");
+});
+
+test("a provider path split by a newline, or a prefix followed by spaces, is still shortened", () => {
+  assert.equal(modelLabel("openrouter/anthropic\n/claude-opus-5-5"), "opus-5-5");
+  assert.equal(modelLabel("claude-   opus"), "opus");
+  assert.equal(modelLabel("claude-"), null);
+  assert.equal(modelLabel("provider/claude-"), null);
+});
+
+test("an engine that is not a string gets no badge and no error, and a padded name is read trimmed", () => {
+  for (const engine of [123, {}, [], true, ""]) assert.equal(engineBadge({ engine } as never), null);
+  assert.equal(engineBadge({ engine: " claude " }), null);
+  assert.equal(engineBadge({ engine: " codex " }), "Codex");
+});
+
+test("the badge's width limit does not depend on its row, which is as wide as its content", () => {
+  const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  const rule = /\.engine-badge \{([^}]*)\}/.exec(html)?.[1] ?? "";
+  const width = Number(/max-width:\s*([\d.]+)rem/.exec(rule)?.[1]);
+  assert.ok(width > 0 && width <= 5, `max-width ${width}rem`);
+  assert.match(rule, /box-sizing:\s*border-box/);
 });

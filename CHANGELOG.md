@@ -123,7 +123,10 @@ Notable changes to Agentville. The format follows
   provider path as well as Claude's "claude-" prefix, for every villager. A
   posted model has control and format characters removed and is kept as a
   string of up to 80 Unicode code points, preserving the tail of long provider
-  paths. The status window lets long values fit within its grid.
+  paths; tabs and line breaks in it become spaces. One longer than 4096 UTF-16
+  units is ignored. A usage event whose token counts are not whole numbers of
+  zero or more is refused. The status window lets long values fit within its
+  grid.
 
 - The Tinkerer, a third permanent resident and the village's issue desk. Off
   until switched on in Settings, per environment.
