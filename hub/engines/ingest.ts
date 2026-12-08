@@ -2,7 +2,7 @@
 // state it is handed, like state.ts, so adapters can be tested by replaying
 // fixtures through it.
 
-import { applyEvent, askedPart, resume, subagentKey, type HubState, type HookEvent } from "../state.ts";
+import { applyEvent, promptTask, resume, subagentKey, type HubState, type HookEvent } from "../state.ts";
 import type { AgentDetails, StateMessage } from "../../shared/events.ts";
 import { clip } from "../../shared/describe.ts";
 import { toHookEvent } from "./lower.ts";
@@ -71,7 +71,12 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
   switch (event.kind) {
     case "turn-start":
       // The status window and the stop judge want the ask, not the context an app put in front of it.
-      if (event.prompt) facts.lastPrompt = clip(askedPart(event.prompt) || event.prompt, 2000);
+      // Slash commands, system turns and bare context are not the ask: the last real one stays.
+      // An ask that itself starts with "<" or "/" is treated the same way, so the previous ask stays (as for Claude Code).
+      if (typeof event.prompt === "string") {
+        const task = promptTask(event.prompt);
+        if (task) facts.lastPrompt = clip(task, 2000);
+      }
       break;
     case "turn-end":
       if (event.reply) {

@@ -64,6 +64,9 @@ test("a background task's report starts a turn but is not counted as a prompt", 
   run(stats, [{ kind: "turn", ...from }], T + 30_000);
   assert.equal(stats.lifetime.prompts, 0);
   assert.equal(stats.lifetime.turns, 1);
+  // The same rule as the villager's task: a tag that only starts like a system tag is typed.
+  const banner = factsOf({ hook_event_name: "UserPromptSubmit", session_id: S, prompt: "<task-notification-banner>x</task-notification-banner>\nfix the css" }, P, T);
+  assert.deepEqual(banner, [{ kind: "prompt", ...from, typed: true }]);
   assert.equal(stats.lifetime.workSeconds, 30);
 });
 

@@ -351,9 +351,11 @@ function removeSessionAgents(state: HubState, out: StateMessage[], sessionId: st
 }
 
 // A block ends its line: a person's own markup mid-sentence ("<Button>Save</Button> never fires") is part of the ask.
+// The block runs to the first closing tag of its name that ends a line. If that tag turns up again later,
+// askedPart returns "" and the whole ask is dropped; if it does not, the lines in between stay inside the block.
 const CONTEXT_BLOCK = /^\s*<([A-Za-z][\w.:-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>[ \t]*(?:\r?\n|$)/;
 /** Turns Claude Code makes itself, which arrive as prompts: a helper's report, a notice from background work, a reminder. */
-const SYSTEM_TURN = /^\s*<(agent-message|task-notification|system-reminder)\b/;
+export const SYSTEM_TURN = /^\s*<(agent-message|task-notification|system-reminder)(?=[\s/>]|$)/;
 
 /**
  * What the person asked, without the context an app that drives Claude Code puts
@@ -371,6 +373,8 @@ export function askedPart(prompt: string): string {
     skipped.push(block[1]!);
     rest = rest.slice(block[0].length);
   }
+  // Past the cap, another block is still context.
+  if (CONTEXT_BLOCK.test(rest)) return "";
   rest = rest.trim();
   // A block can quote its own closing tag, or be made to by whoever wrote its text.
   if (skipped.some((name) => rest.includes(`</${name}>`))) return "";
@@ -379,17 +383,16 @@ export function askedPart(prompt: string): string {
 
 /** The task a prompt sets, or null: a turn Claude Code made itself, a slash command and bare context set none. */
 export function promptTask(prompt: string, asked = askedPart(prompt)): string | null {
-  if (SYSTEM_TURN.test(prompt) || !asked || /^[<\/]/.test(asked)) return null;
+  // A slash command or a lone tag is not a task; a tag the person typed inside a sentence is part of it.
+  if (SYSTEM_TURN.test(prompt) || !asked || asked.startsWith("/") || /^<[^<>]*>$/.test(asked)) return null;
   return asked;
 }
 
 /** Prompts are not always typed by a person: reports from subagents arrive the same way, and an app may put context in front of the ask. */
 function promptText(prompt: string, asked: string): string {
-  const start = prompt.trimStart();
-  if (start.startsWith("<agent-message")) return "Received a report from another agent";
-  if (start.startsWith("<task-notification") || start.startsWith("<system-reminder")) {
-    if (!asked) return "Received a background task update";
-  }
+  const system = SYSTEM_TURN.exec(prompt)?.[1];
+  if (system === "agent-message") return "Received a report from another agent";
+  if (system && !asked) return "Received a background task update";
   return clip(`Asked: ${asked || prompt}`, 140);
 }
 
@@ -503,7 +506,7 @@ export function applyEvent(
       setStatus(state, actor, "working", now);
       const asked = event.prompt ? askedPart(event.prompt) : "";
       // A review command makes the whole turn a review, also when an app put context in front of it.
-      if (promptStartsReview(asked)) state.reviewing.add(actor.id);
+      if (!SYSTEM_TURN.test(event.prompt ?? "") && promptStartsReview(asked)) state.reviewing.add(actor.id);
       else state.reviewing.delete(actor.id);
       // Background work reports by prompting the session: that is how the hub hears it has ended.
       const notice = event.prompt ? readNotification(event.prompt) : null;

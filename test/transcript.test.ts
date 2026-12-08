@@ -55,6 +55,14 @@ test("the last prompt in a transcript follows the task rule", () => {
   assert.equal(lastPrompt("<saved_memory>likes tabs</saved_memory>"), null, "only context");
 });
 
+test("a transcript keeps the last real ask across records that are not one", () => {
+  const record = (lastPrompt: string): string => JSON.stringify({ type: "last-prompt", lastPrompt });
+  for (const prompt of ["/compact", "<task-notification>done</task-notification>", "<ctx>never print </ctx>\nsaid the memory</ctx>\nnow deploy it"]) {
+    assert.equal(summarise([record("fix the login bug"), record(prompt)]).lastPrompt, "fix the login bug", prompt);
+  }
+  assert.equal(summarise([record("<Button>Save</Button> never fires, why?")]).lastPrompt, "<Button>Save</Button> never fires, why?");
+});
+
 test("long messages are shortened", () => {
   const summary = summarise([reply("m1", 1, [{ type: "text", text: "x".repeat(5000) }])]);
   assert.ok(summary.lastMessage!.length <= 700 && summary.lastMessage!.endsWith("…"));
