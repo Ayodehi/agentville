@@ -140,6 +140,28 @@ Notable changes to Agentville. The format follows
   the `PATH` (or at `AGENTVILLE_CHROME`). If the notifier is not installed the
   hub says so once instead of on every wait. CI also runs on Ubuntu.
 
+- LAN view: the village on another screen. `AGENTVILLE_LAN=1 npm start`
+  listens on the network as well, and `npm run view` prints a link for a
+  phone or a second computer. That screen can watch but never answer,
+  approve, type or change anything: requests from another machine are held
+  to a list of reads and need a view key that is separate from the pairing
+  key. Off unless switched on; the hub stays on `127.0.0.1` otherwise.
+  - A screen that goes away without saying so (a phone asleep, off the wifi)
+    is dropped after about a minute, so dead connections no longer fill the
+    16 places.
+  - The view cookie is named after the hub's port, so two hubs on one machine
+    keep their own keys. A screen opened with an earlier link needs the link
+    again.
+  - The sounds page works on another screen: its script is a file now, not
+    inline.
+  - On another screen the notices toggle is gone, and a question or permission
+    request is shown with nothing to press and a note on where to answer.
+  - A view key that cannot be made private (a file mode that cannot be
+    changed) is still used instead of being replaced at every start.
+  - Only the machine's IPv4 addresses are accepted and printed, since the hub
+    listens on `0.0.0.0`. The folders a viewer may read from `shared/` and
+    `node_modules/` are matched on Windows paths too.
+
 ### Fixed
 
 - Restarting the hub lost what it had been told only once. A villager that

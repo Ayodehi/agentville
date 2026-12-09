@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 import type { Agent, AgentDetails, AskView, FeedItem, HistoryItem, HubMessage, Mail } from "../../shared/events.ts";
 import { connectHub } from "./hub.ts";
-import { hubFetch, isPaired, UNPAIRED } from "./key.ts";
+import { hubFetch, isPaired, ON_THIS_MACHINE, UNPAIRED } from "./key.ts";
 import { demoAgents, demoDetails, startBusyDemo } from "./village/demo.ts";
 import { Panels } from "./village/panels.ts";
 import { SettingsPanel } from "./village/settings.ts";
@@ -157,7 +157,12 @@ const panels = new Panels(
 const asks: AskView[] = [];
 const unpairedEl = document.getElementById("unpaired")!;
 unpairedEl.title = UNPAIRED;
-if (!demo) void isPaired().then((paired) => (unpairedEl.hidden = paired !== false));
+if (!ON_THIS_MACHINE) unpairedEl.textContent = "View only";
+// Another screen can never answer, so it is not offered anything that answers or acts.
+document.body.classList.toggle("watch-only", !ON_THIS_MACHINE);
+// Another screen is never paired, so it does not ask.
+if (!ON_THIS_MACHINE) unpairedEl.hidden = false;
+else if (!demo) void isPaired().then((paired) => (unpairedEl.hidden = paired !== false));
 
 /** Send what the user typed to an agent. Resolves to a problem to show, or null. */
 async function sendMessage(agentId: string, text: string): Promise<string | null> {
@@ -519,10 +524,12 @@ const sayToHub = connectHub(
 const NOTICES_STORE = "agentville.notices";
 const noticesButton = document.getElementById("notices")!;
 const canNotify = "Notification" in window;
-const noticesOn = (): boolean => canNotify && !demo && Notification.permission === "granted" && localStorage.getItem(NOTICES_STORE) !== "0";
+const noticesOn = (): boolean => ON_THIS_MACHINE && canNotify && !demo && Notification.permission === "granted" && localStorage.getItem(NOTICES_STORE) !== "0";
 
 /** Tell the hub whether this page shows notifications, and say so in the header. */
 function announceNotices(): void {
+  // The hub ignores what another screen says about notices, so there is nothing to offer there.
+  if (!ON_THIS_MACHINE) return void (noticesButton.hidden = true);
   sayToHub({ type: "notifier", on: noticesOn() });
   noticesButton.hidden = !canNotify || demo;
   if (!canNotify) return;
