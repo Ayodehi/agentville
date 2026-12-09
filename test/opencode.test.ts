@@ -163,6 +163,97 @@ test("the plugin's events keep what the village reads and leave tool output, fil
   );
 });
 
+test("the plugin keeps names, not contents: no subagent prompt, file body, edit string or patch body leaves OpenCode", () => {
+  const called = (name: string, input: Record<string, unknown>) => slim({ type: "session.tool.called", data: { sessionID: "ses_a", id: "c1", name, input, executed: true, extra: "(stray)" } } as never);
+  const leaks = [
+    called("subagent", { agent: "explore", description: "Find the tests", prompt: "(secret subagent prompt)" }),
+    called("write", { path: "a.ts", content: "(secret file contents)" }),
+    called("edit", { path: "a.ts", oldString: "(secret old)", newString: "(secret new)" }),
+    called("patch", { patchText: "*** Begin Patch\n*** Update File: a.ts\n@@\n-(secret removed)\n+(secret added)\n*** End Patch" }),
+    slim({ type: "session.created", data: { sessionID: "ses_a", title: "t", instructions: "(secret rules)", env: { TOKEN: "(secret)" } } } as never),
+    slim({ type: "permission.asked", data: { id: "p", sessionID: "ses_a", action: "edit", resources: ["a.ts"], metadata: { diff: "(secret diff)" } } } as never),
+    slim({ type: "session.tool.failed", data: { sessionID: "ses_a", id: "c1", error: { message: "exit 1", stack: "(secret stack)" } } } as never),
+    slim({ type: "session.step.ended", data: { sessionID: "ses_a", tokens: { input: 1, output: 2 }, request: "(secret request)" } } as never),
+    slim({ type: "session.tool.input.delta", data: { sessionID: "ses_a", id: "c1", delta: "(secret delta)" } } as never),
+  ];
+  assert.ok(!JSON.stringify(leaks).includes("secret"), JSON.stringify(leaks));
+  assert.ok(!JSON.stringify(leaks).includes("stray"));
+  // What the village does read still gets through.
+  assert.deepEqual((leaks[0] as unknown as { data: { input: unknown } }).data.input, { description: "Find the tests" });
+  assert.deepEqual((leaks[1] as unknown as { data: { input: unknown } }).data.input, { path: "a.ts" });
+  assert.equal(opencodeTool("patch", (leaks[3] as unknown as { data: { input: Record<string, unknown> } }).data.input).input.path, "a.ts");
+});
+
+test("a plugin given a bad environment id stays off instead of posting to another environment", () => {
+  let subscribed = false;
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const stop = plugin.setup({ options: { environment: "Not Valid" }, event: { subscribe: () => { subscribed = true; return (async function* () {})(); } } });
+    stop();
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(subscribed, false);
+});
+
+test("a helper that finished stays a helper: a late event is dropped, a resumed run comes back as the same helper", () => {
+  const translator = new OpenCodeTranslator();
+  translator.translate({ type: "session.created", data: { sessionID: "ses_p", title: "t" } });
+  translator.translate({ type: "session.created", data: { sessionID: "ses_c", parentID: "ses_p", title: "look" } });
+  const stop = translator.translate({ type: "session.execution.succeeded", data: { sessionID: "ses_c" } });
+  assert.deepEqual(stop, [{ kind: "subagent-stop", session: "ses_p", agent: "ses_c" }]);
+  // A late event is not a new top-level villager.
+  assert.deepEqual(translator.translate({ type: "session.tool.called", data: { sessionID: "ses_c", id: "late", name: "read", input: { path: "a" } } }), []);
+  // A resumed run is announced again, under the same parent.
+  assert.deepEqual(translator.translate({ type: "session.execution.started", data: { sessionID: "ses_c" } }), [{ kind: "subagent-start", session: "ses_p", agent: "ses_c" }]);
+  const tool = translator.translate({ type: "session.tool.called", data: { sessionID: "ses_c", id: "t2", name: "read", input: { path: "b" } } });
+  assert.deepEqual(tool.map((event) => [event.kind, event.session, event.agent]), [["tool-start", "ses_p", "ses_c"]]);
+  // Deleted: gone for good.
+  assert.deepEqual(translator.translate({ type: "session.deleted", data: { sessionID: "ses_c" } }).map((event) => event.kind), ["subagent-stop"]);
+  assert.deepEqual(translator.translate({ type: "session.deleted", data: { sessionID: "ses_c" } }), [{ kind: "session-end", session: "ses_c", reason: "deleted" }]);
+});
+
+test("a turn that was joined mid-way still ends", () => {
+  const translator = new OpenCodeTranslator();
+  const first = translator.translate({ type: "session.tool.called", data: { sessionID: "ses_m", id: "t1", name: "read", input: { path: "a" } } });
+  assert.deepEqual(first.map((event) => event.kind), ["session-start", "tool-start"]);
+  assert.deepEqual(translator.translate({ type: "session.execution.succeeded", data: { sessionID: "ses_m" } }).map((event) => event.kind), ["turn-end"]);
+  assert.deepEqual(translator.translate({ type: "session.status", data: { sessionID: "ses_m", status: { type: "idle" } } }), []);
+});
+
+test("a helper of a parent never announced brings its parent in first", () => {
+  const translator = new OpenCodeTranslator();
+  const events = translator.translate({ type: "session.created", location: { directory: "/w/demo" }, data: { sessionID: "ses_c", parentID: "ses_p", title: "look" } });
+  assert.deepEqual(events.map((event) => [event.kind, event.session]), [["session-start", "ses_p"], ["subagent-start", "ses_p"]]);
+  assert.equal(events[0]!.kind === "session-start" && events[0]!.cwd, "/w/demo");
+});
+
+test("a steering message does not start a second turn; a queued one is the next turn's prompt", () => {
+  const translator = new OpenCodeTranslator();
+  const user = (text: string, delivery: string) => ({ type: "session.inbox.enqueued", data: { sessionID: "ses_s", item: { type: "user", payload: { text }, delivery } } });
+  assert.deepEqual(translator.translate(user("first", "steer")).map((event) => event.kind), ["session-start", "turn-start"]);
+  assert.deepEqual(translator.translate(user("actually, use tabs", "steer")), []);
+  assert.deepEqual(translator.translate(user("then run lint", "queue")), []);
+  translator.translate({ type: "session.execution.succeeded", data: { sessionID: "ses_s" } });
+  assert.deepEqual(translator.translate({ type: "session.execution.started", data: { sessionID: "ses_s" } }), [{ kind: "turn-start", session: "ses_s", prompt: "then run lint" }]);
+});
+
+test("per-session bookkeeping is released when the turn or session ends", () => {
+  const translator = new OpenCodeTranslator();
+  const maps = translator as unknown as Record<"toolNames" | "calls" | "waiting" | "parents" | "live", Map<string, unknown> | Set<string>>;
+  translator.translate({ type: "session.created", data: { sessionID: "ses_k" } });
+  translator.translate({ type: "session.created", data: { sessionID: "ses_kc", parentID: "ses_k" } });
+  translator.translate({ type: "session.tool.input.started", data: { sessionID: "ses_k", id: "n1", name: "read" } });
+  translator.translate({ type: "session.tool.called", data: { sessionID: "ses_k", id: "c1", name: "read", input: {} } });
+  translator.translate({ type: "permission.asked", data: { id: "p1", sessionID: "ses_k", action: "shell" } });
+  translator.translate({ type: "session.execution.started", data: { sessionID: "ses_k" } });
+  translator.translate({ type: "session.execution.succeeded", data: { sessionID: "ses_k" } });
+  assert.equal(maps.toolNames.size + maps.calls.size + maps.waiting.size, 0);
+  translator.translate({ type: "session.deleted", data: { sessionID: "ses_k" } });
+  assert.equal(maps.parents.size + maps.live.size, 0);
+});
+
 test("the plugin posts its events to the hub's engine route, and shrugs when the hub is away", async () => {
   const bodies: Array<{ url: string | undefined; origin: string | undefined; body: unknown }> = [];
   const server = createServer((req, res) => {

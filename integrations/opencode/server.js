@@ -39,27 +39,87 @@ const TYPES = [
   "form.cancelled",
 ];
 
-// What a tool returned, its live metadata and the provider's raw output stay in OpenCode.
-const DROPPED = new Set(["content", "metadata", "native", "instructions", "instructionEntries", "permissions", "snapshot", "files", "save", "source"]);
 const MAX_QUEUE = 500;
 
-/** The event with only what the village reads. */
-export function slim(event) {
-  const data = {};
-  for (const [key, value] of Object.entries(event.data ?? {})) if (!DROPPED.has(key)) data[key] = value;
-  if (data.item && typeof data.item === "object") {
-    // A queued message: only a user's text, never its files.
-    data.item = data.item.type === "user" ? { type: "user", payload: { text: data.item.payload?.text } } : { type: data.item.type };
+const text = (value, max = 300) => (typeof value === "string" ? value.slice(0, max) : undefined);
+const number = (value) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+const record = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+const pick = (source, fields) => {
+  const out = {};
+  for (const [key, read] of Object.entries(fields)) {
+    const value = read(source[key]);
+    if (value !== undefined) out[key] = value;
   }
-  if (data.form && typeof data.form === "object") data.form = { id: data.form.id, sessionID: data.form.sessionID, title: data.form.title };
-  return { type: event.type, data, ...(event.location?.directory ? { location: { directory: event.location.directory } } : {}) };
+  return out;
+};
+const model = (value) => (record(value).id === undefined ? undefined : { id: text(record(value).id, 128) });
+const names = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === "string").slice(0, 3).map((item) => item.slice(0, 300)) : undefined);
+// A patch body is only ever read for the first file it touches.
+const patchHeader = (value) => (typeof value === "string" ? /^\*\*\* (?:Update|Add|Delete) File: .+$/m.exec(value)?.[0].slice(0, 300) : undefined);
+
+// A tool call's input: what the village names the work by, never what is written.
+// Contents, edit strings and a subagent's prompt are not in the list.
+const input = (value) => {
+  const source = record(value);
+  return {
+    ...pick(source, { command: text, description: (v) => text(v, 120), path: text, filePath: text, pattern: text, query: text, url: text }),
+    ...(patchHeader(source.patchText) ?? patchHeader(source.patch) ? { patchText: patchHeader(source.patchText) ?? patchHeader(source.patch) } : {}),
+  };
+};
+
+const session = { sessionID: text };
+// What each event type keeps. A type not listed here keeps its session id and nothing else.
+const KEEP = {
+  "session.created": { ...session, parentID: text, title: (v) => text(v, 200), agent: text, model },
+  "session.model.selected": { ...session, model },
+  "session.step.started": { ...session, model },
+  "session.status": { ...session, status: (v) => ({ type: text(record(v).type, 32) }) },
+  "session.step.ended": {
+    ...session,
+    tokens: (v) => {
+      const tokens = record(v);
+      const cache = record(tokens.cache);
+      return { input: number(tokens.input), output: number(tokens.output), reasoning: number(tokens.reasoning), cache: { read: number(cache.read), write: number(cache.write) } };
+    },
+  },
+  "session.text.ended": { ...session, text: (v) => text(v, 2000) },
+  "session.tool.input.started": { ...session, id: text, name: text },
+  "session.tool.called": { ...session, id: text, name: text, input },
+  "session.tool.success": { ...session, id: text },
+  "session.tool.failed": { ...session, id: text, error: (v) => ({ message: text(record(v).message, 200) }) },
+  "permission.asked": { ...session, id: text, action: text, resources: names, message: (v) => text(v, 200) },
+  "permission.replied": { ...session, id: text, requestID: text },
+  "form.replied": { ...session, id: text },
+  "form.cancelled": { ...session, id: text },
+  "session.inbox.enqueued": {
+    ...session,
+    // A queued message: only a user's text, never its files.
+    item: (v) => {
+      const item = record(v);
+      return item.type === "user" ? { type: "user", delivery: text(item.delivery, 16), payload: { text: text(record(item.payload).text, 4000) } } : { type: text(item.type, 32) };
+    },
+  },
+  "form.created": { form: (v) => pick(record(v), { id: text, sessionID: text, title: (t) => text(t, 200) }) },
+};
+
+/** The event with only what the village reads, chosen per event type. */
+export function slim(event) {
+  const type = typeof event.type === "string" ? event.type : "";
+  const data = pick(record(event.data), KEEP[type] ?? session);
+  return { type, data, ...(text(record(event.location).directory, 1000) ? { location: { directory: text(record(event.location).directory, 1000) } } : {}) };
 }
 
 export default {
   id: "agentville",
   setup(ctx) {
     const options = ctx.options ?? {};
-    const environment = typeof options.environment === "string" && /^[a-z0-9-]+$/.test(options.environment) ? options.environment : "opencode";
+    const wanted = options.environment ?? "opencode";
+    if (typeof wanted !== "string" || !/^[a-z0-9-]+$/.test(wanted)) {
+      // Sending to a different environment than the one named would be worse than sending nothing.
+      console.warn(`agentville: options.environment must be lowercase letters, digits and dashes (got ${JSON.stringify(wanted)}); the plugin is off`);
+      return () => {};
+    }
+    const environment = wanted;
     const port = Number(options.port ?? process.env.AGENTVILLE_PORT ?? 4747);
     const url = `http://127.0.0.1:${Number.isInteger(port) && port > 0 && port < 65536 ? port : 4747}/engines/${environment}`;
     const abort = new AbortController();

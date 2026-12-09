@@ -124,12 +124,18 @@ export const OPENCODE_EVENT_TYPES = [
  * names learned before a call, and what is waiting on the user.
  */
 export class OpenCodeTranslator {
-  /** Child session -> the top-level session it works for (ids as made plain). */
+  /** Child session -> the top-level session it works for (ids as made plain). Kept until the child is deleted, so a late or resumed child is still known as one. */
   private readonly parents = new Map<string, string>();
+  /** Children that have been announced and not yet stopped. */
+  private readonly live = new Set<string>();
   private readonly busy = new Set<string>();
+  /** Sessions that showed work since their last turn end: a turn-end is owed even if the start was missed. */
+  private readonly working = new Set<string>();
+  /** A message that arrived mid-turn, to be the next turn's prompt. */
+  private readonly queued = new Map<string, string>();
   private readonly started = new Set<string>();
-  private readonly toolNames = new Map<string, string>();
-  private readonly calls = new Map<string, { tool: ToolKind; name: string }>();
+  private readonly toolNames = new Map<string, { name: string; session: string }>();
+  private readonly calls = new Map<string, { tool: ToolKind; name: string; session: string }>();
   /** Permission or form id -> the session it holds up. */
   private readonly waiting = new Map<string, string>();
 
@@ -159,7 +165,9 @@ export class OpenCodeTranslator {
     if (type === "session.created") return this.created(own, data, obj(event.location));
     const where = this.place(own);
     const child = where.agent !== undefined;
+    if (child && !this.live.has(own)) return this.lateChild(type, own, data, where);
     const events = this.sessionEvent(type, own, data, where, child);
+    if (!child && events.some((event) => event.kind === "tool-start" || event.kind === "tool-end" || event.kind === "reply" || event.kind === "waiting")) this.working.add(own);
     // OpenCode loads plugins when a folder's first turn starts, after the
     // session.created of the sessions made before it: a session first heard
     // from mid-way still arrives, in the folder its events name.
@@ -174,7 +182,11 @@ export class OpenCodeTranslator {
     switch (type) {
       case "session.deleted":
       case "session.archived":
-        if (child) return this.childDone(own, where);
+        if (child) {
+          const stop = this.childDone(own, where);
+          this.parents.delete(own);
+          return stop;
+        }
         if (this.options.single) return [];
         this.forget(own);
         return [{ kind: "session-end", ...where, reason: type === "session.deleted" ? "deleted" : "archived" }];
@@ -187,6 +199,11 @@ export class OpenCodeTranslator {
         const item = obj(data.item);
         if (item.type !== "user" || child) return [];
         const text = str(obj(item.payload).text);
+        if (this.busy.has(own)) {
+          // A steering message belongs to the turn in progress; a queued one starts the next.
+          if (text && item.delivery !== "steer") this.queued.set(own, text);
+          return [];
+        }
         this.busy.add(own);
         return [{ kind: "turn-start", ...where, ...(text ? { prompt: text } : {}) }];
       }
@@ -216,17 +233,17 @@ export class OpenCodeTranslator {
       case "session.tool.input.started": {
         const id = str(data.id);
         const name = str(data.name);
-        if (id && name) this.toolNames.set(id, name);
+        if (id && name) this.toolNames.set(id, { name, session: own });
         return [];
       }
       case "session.tool.called": {
         const id = str(data.id);
         if (!id) return [];
-        const name = this.toolNames.get(id) ?? str(data.name) ?? "tool";
+        const name = this.toolNames.get(id)?.name ?? str(data.name) ?? "tool";
         this.toolNames.delete(id);
         const { tool, input } = opencodeTool(name, obj(data.input));
         const call = plain(id).slice(0, 120) || "call";
-        this.calls.set(call, { tool, name });
+        this.calls.set(call, { tool, name, session: own });
         return [{ kind: "tool-start", ...where, call, tool, name, input }];
       }
       case "session.tool.success":
@@ -259,8 +276,17 @@ export class OpenCodeTranslator {
       // A helper's helper still belongs to the top-level session.
       const parentTop = this.parents.get(plain(parentID)) ?? plain(parentID);
       this.parents.set(own, parentTop);
+      this.live.add(own);
       const top = this.options.single?.session ?? parentTop;
-      return [{ kind: "subagent-start", session: top, agent: own, ...(str(data.agent) ? { type: str(data.agent) } : {}), ...(str(data.title) ? { description: short(str(data.title)!, 80) } : {}), ...(model ? { model } : {}) }];
+      // A parent never announced (the plugin loaded after it was made) arrives first.
+      const arrival: EngineEvent[] = [];
+      if (!this.started.has(top)) {
+        this.started.add(top);
+        const cwd = str(location.directory) ?? str(obj(data.location).directory);
+        const title = this.options.single?.title;
+        arrival.push({ kind: "session-start", session: top, ...(cwd ? { cwd } : {}), ...(title ? { title } : {}) });
+      }
+      return [...arrival, { kind: "subagent-start", session: top, agent: own, ...(str(data.agent) ? { type: str(data.agent) } : {}), ...(str(data.title) ? { description: short(str(data.title)!, 80) } : {}), ...(model ? { model } : {}) }];
     }
     const session = this.options.single?.session ?? own;
     if (this.started.has(session)) return model ? [{ kind: "usage", session, model }] : [];
@@ -273,21 +299,41 @@ export class OpenCodeTranslator {
   private turnStart(own: string, where: { session: string; agent?: string }, child: boolean): EngineEvent[] {
     if (child || this.busy.has(own)) return [];
     this.busy.add(own);
-    return [{ kind: "turn-start", ...where }];
+    const prompt = this.queued.get(own);
+    this.queued.delete(own);
+    return [{ kind: "turn-start", ...where, ...(prompt ? { prompt } : {}) }];
   }
 
   private turnEnd(own: string, where: { session: string; agent?: string }, child: boolean): EngineEvent[] {
     if (child) return this.childDone(own, where);
-    if (!this.busy.has(own)) return [];
-    this.busy.delete(own);
-    return [{ kind: "turn-end", ...where }];
+    const owed = this.busy.delete(own) || this.working.delete(own);
+    this.working.delete(own);
+    this.prune(own);
+    return owed ? [{ kind: "turn-end", ...where }] : [];
   }
 
   /** A helper finished (or went away): it leaves, once. */
   private childDone(own: string, where: { session: string; agent?: string }): EngineEvent[] {
-    if (!this.parents.has(own)) return [];
-    this.parents.delete(own);
+    if (!this.live.delete(own)) return [];
+    this.prune(own);
     return [{ kind: "subagent-stop", session: where.session, agent: own }];
+  }
+
+  /** A child that already stopped: only a new run, or its deletion, is of interest. */
+  private lateChild(type: string, own: string, data: Json, where: { session: string; agent?: string }): EngineEvent[] {
+    if (type === "session.deleted" || type === "session.archived") {
+      this.parents.delete(own);
+      return [];
+    }
+    const running = type === "session.execution.started" || (type === "session.status" && obj(data.status).type === "busy");
+    return running && this.live.add(own) ? [{ kind: "subagent-start", session: where.session, agent: own }] : [];
+  }
+
+  /** What a session left behind: tool names, open calls and waits that never settled. */
+  private prune(own: string): void {
+    for (const [id, entry] of this.toolNames) if (entry.session === own) this.toolNames.delete(id);
+    for (const [id, entry] of this.calls) if (entry.session === own) this.calls.delete(id);
+    for (const [id, session] of this.waiting) if (session === own) this.waiting.delete(id);
   }
 
   private formCreated(form: Json): EngineEvent[] {
@@ -309,8 +355,16 @@ export class OpenCodeTranslator {
 
   private forget(own: string): void {
     this.busy.delete(own);
+    this.working.delete(own);
+    this.queued.delete(own);
     this.started.delete(own);
-    for (const [child, parent] of this.parents) if (parent === own) this.parents.delete(child);
+    this.prune(own);
+    for (const [child, parent] of this.parents) {
+      if (parent !== own) continue;
+      this.parents.delete(child);
+      this.live.delete(child);
+      this.prune(child);
+    }
   }
 }
 

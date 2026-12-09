@@ -179,9 +179,13 @@ made before that arrive then too, without their title.
 - `quietMinutes`: how long a session may say nothing before it leaves (360,
   `0` for never).
 
-The plugin sends only what the village shows (tool names and their file,
-command or pattern, your prompt, the agent's last words, token counts), never
-what a tool returned or the files you attach. If the hub is not running, it
+The plugin sends only what the village shows, picked field by field for each
+kind of event: tool names and their file, command or pattern (for a subagent,
+its short description only), your prompt, the agent's last words, token
+counts. It never sends what a tool returned, the files you attach, what a
+write or edit puts in a file, or a subagent's full prompt. An `environment`
+option that is not lowercase letters, digits and dashes turns the plugin off
+with a warning. If the hub is not running, it
 drops the events and OpenCode carries on.
 
 ## 5. Optional: the permanent residents
