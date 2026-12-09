@@ -66,7 +66,7 @@ export function launched(tool: string, input: unknown, response: unknown, now: n
  */
 export function readNotification(prompt: string): { taskId: string; ended: boolean } | null {
   const start = prompt.trimStart();
-  if (!start.startsWith("<task-notification")) return null;
+  if (!/^<task-notification(?=[\s/>]|$)/.test(start)) return null;
   const id = start.match(/<task-id>\s*([^<\s]{1,80})\s*<\/task-id>/);
   if (!id) return null;
   return { taskId: id[1]!, ended: /<status>[^<]*<\/status>/.test(start) };

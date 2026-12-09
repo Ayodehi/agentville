@@ -350,31 +350,50 @@ function removeSessionAgents(state: HubState, out: StateMessage[], sessionId: st
   state.hooked.delete(sessionId);
 }
 
-const CONTEXT_BLOCK = /^\s*<([A-Za-z][\w.:-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>\s*/;
+// A block ends its line: a person's own markup mid-sentence ("<Button>Save</Button> never fires") is part of the ask.
+// The block runs to the first closing tag of its name that ends a line. If that tag turns up again later,
+// askedPart returns "" and the whole ask is dropped; if it does not, the lines in between stay inside the block.
+const CONTEXT_BLOCK = /^\s*<([A-Za-z][\w.:-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>[ \t]*(?:\r?\n|$)/;
+/** Turns Claude Code makes itself, which arrive as prompts: a helper's report, a notice from background work, a reminder. */
+export const SYSTEM_TURN = /^\s*<(agent-message|task-notification|system-reminder)(?=[\s/>]|$)/;
 
 /**
  * What the person asked, without the context an app that drives Claude Code puts
  * in front of it (saved memories, instructions, each in its own tag). Empty when
- * the prompt is nothing but such blocks.
+ * the prompt is nothing but such blocks, or when a block's closing tag turns up
+ * again in what follows: the context then has no clear end, and nothing after it
+ * can be taken as the ask.
  */
 export function askedPart(prompt: string): string {
   let rest = prompt;
+  const skipped: string[] = [];
   for (let i = 0; i < 20; i++) {
     const block = CONTEXT_BLOCK.exec(rest);
     if (!block) break;
+    skipped.push(block[1]!);
     rest = rest.slice(block[0].length);
   }
-  return rest.trim();
+  // Past the cap, another block is still context.
+  if (CONTEXT_BLOCK.test(rest)) return "";
+  rest = rest.trim();
+  // A block can quote its own closing tag, or be made to by whoever wrote its text.
+  if (skipped.some((name) => rest.includes(`</${name}>`))) return "";
+  return rest;
 }
 
-/** Prompts are not always typed by a person: reports from subagents arrive the same way. */
-function promptText(prompt: string): string {
-  const start = prompt.trimStart();
-  if (start.startsWith("<agent-message")) return "Received a report from another agent";
-  if (start.startsWith("<task-notification") || start.startsWith("<system-reminder")) {
-    if (!askedPart(prompt)) return "Received a background task update";
-  }
-  return clip(`Asked: ${askedPart(prompt) || prompt}`, 140);
+/** The task a prompt sets, or null: a turn Claude Code made itself, a slash command and bare context set none. */
+export function promptTask(prompt: string, asked = askedPart(prompt)): string | null {
+  // A slash command or a lone tag is not a task; a tag the person typed inside a sentence is part of it.
+  if (SYSTEM_TURN.test(prompt) || !asked || asked.startsWith("/") || /^<[^<>]*>$/.test(asked)) return null;
+  return asked;
+}
+
+/** Prompts are not always typed by a person: reports from subagents arrive the same way, and an app may put context in front of the ask. */
+function promptText(prompt: string, asked: string): string {
+  const system = SYSTEM_TURN.exec(prompt)?.[1];
+  if (system === "agent-message") return "Received a report from another agent";
+  if (system && !asked) return "Received a background task update";
+  return clip(`Asked: ${asked || prompt}`, 140);
 }
 
 function finishSubagent(state: HubState, out: StateMessage[], agent: Agent, now: number): void {
@@ -485,8 +504,9 @@ export function applyEvent(
       // A new turn: anything left from an interrupted turn is no longer running.
       clearTools(state, actor);
       setStatus(state, actor, "working", now);
-      // A review command makes the whole turn a review.
-      if (event.prompt && promptStartsReview(event.prompt)) state.reviewing.add(actor.id);
+      const asked = event.prompt ? askedPart(event.prompt) : "";
+      // A review command makes the whole turn a review, also when an app put context in front of it.
+      if (!SYSTEM_TURN.test(event.prompt ?? "") && promptStartsReview(asked)) state.reviewing.add(actor.id);
       else state.reviewing.delete(actor.id);
       // Background work reports by prompting the session: that is how the hub hears it has ended.
       const notice = event.prompt ? readNotification(event.prompt) : null;
@@ -494,10 +514,10 @@ export function applyEvent(
       // A wake-up that has come due is this prompt, or has been overtaken by it.
       upsertAll(out, dropBackground(state, event.session_id, (task) => task.due !== undefined && task.due <= now + WAKEUP_SLACK_MS, actor));
       if (event.prompt) {
-        pushFeed(state, out, actor, "prompt", promptText(event.prompt), now);
+        pushFeed(state, out, actor, "prompt", promptText(event.prompt, asked), now);
         // Slash commands and system-injected turns are not the task; keep the last real ask.
-        const asked = askedPart(event.prompt);
-        if (asked && !/^[<\/]/.test(asked)) actor.task = clip(asked, 240);
+        const task = promptTask(event.prompt, asked);
+        if (task) actor.task = clip(task, 240);
       }
       break;
     }
