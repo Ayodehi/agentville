@@ -72,7 +72,7 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
     case "turn-start":
       // The status window and the stop judge want the ask, not the context an app put in front of it.
       // Slash commands, system turns and bare context are not the ask: the last real one stays.
-      // An ask that itself starts with "<" or "/" is treated the same way, so the previous ask stays (as for Claude Code).
+      // A slash command, or a prompt that is one bare tag, is not an ask either; markup inside a sentence is (as for Claude Code).
       if (typeof event.prompt === "string") {
         const task = promptTask(event.prompt);
         if (task) facts.lastPrompt = clip(task, 2000);

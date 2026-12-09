@@ -354,8 +354,43 @@ function removeSessionAgents(state: HubState, out: StateMessage[], sessionId: st
 // The block runs to the first closing tag of its name that ends a line. If that tag turns up again later,
 // askedPart returns "" and the whole ask is dropped; if it does not, the lines in between stay inside the block.
 const CONTEXT_BLOCK = /^\s*<([A-Za-z][\w.:-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>[ \t]*(?:\r?\n|$)/;
+// Apps name their context in lower case joined by "_" or "-" (saved_memory, app-instructions), which markup
+// a person types rarely is: such a block is context even when the ask goes on along the same line.
+const NAMED_CONTEXT_BLOCK = /^\s*<([a-z][a-z0-9]*(?:[_-][a-z0-9]+)+)(?:\s[^>]*)?>[\s\S]*?<\/\1>[ \t]+/;
 /** Turns Claude Code makes itself, which arrive as prompts: a helper's report, a notice from background work, a reminder. */
-export const SYSTEM_TURN = /^\s*<(agent-message|task-notification|system-reminder)(?=[\s/>]|$)/;
+const SYSTEM_NAMES = new Set(["agent-message", "task-notification", "system-reminder"]);
+const SYSTEM_TURN = /^\s*<(agent-message|task-notification|system-reminder)(?=[\s/>]|$)/;
+
+/** The context block at the start of `text`, the one that closes soonest when both kinds match. */
+function contextBlock(text: string): RegExpExecArray | null {
+  const ended = CONTEXT_BLOCK.exec(text);
+  const named = NAMED_CONTEXT_BLOCK.exec(text);
+  if (!ended || !named) return ended ?? named;
+  return named[0].length < ended[0].length ? named : ended;
+}
+
+/** The context blocks at the start of a prompt, and what follows them. `capped` when there were more than can be read. */
+function readBlocks(prompt: string): { skipped: string[]; rest: string; capped: boolean } {
+  let rest = prompt;
+  const skipped: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    const block = contextBlock(rest);
+    if (!block) break;
+    skipped.push(block[1]!);
+    rest = rest.slice(block[0].length);
+  }
+  return { skipped, rest, capped: contextBlock(rest) !== null };
+}
+
+/**
+ * Which turn Claude Code made itself this prompt is, or null for one a person (or an app for them) sent.
+ * Found at the start, or behind context an app put in front of it.
+ */
+export function systemTurn(prompt: string): string | null {
+  const first = SYSTEM_TURN.exec(prompt)?.[1];
+  if (first) return first;
+  return readBlocks(prompt).skipped.find((name) => SYSTEM_NAMES.has(name)) ?? null;
+}
 
 /**
  * What the person asked, without the context an app that drives Claude Code puts
@@ -365,17 +400,11 @@ export const SYSTEM_TURN = /^\s*<(agent-message|task-notification|system-reminde
  * can be taken as the ask.
  */
 export function askedPart(prompt: string): string {
-  let rest = prompt;
-  const skipped: string[] = [];
-  for (let i = 0; i < 20; i++) {
-    const block = CONTEXT_BLOCK.exec(rest);
-    if (!block) break;
-    skipped.push(block[1]!);
-    rest = rest.slice(block[0].length);
-  }
+  const read = readBlocks(prompt);
+  const skipped = read.skipped;
   // Past the cap, another block is still context.
-  if (CONTEXT_BLOCK.test(rest)) return "";
-  rest = rest.trim();
+  if (read.capped) return "";
+  const rest = read.rest.trim();
   // A block can quote its own closing tag, or be made to by whoever wrote its text.
   if (skipped.some((name) => rest.includes(`</${name}>`))) return "";
   return rest;
@@ -384,15 +413,16 @@ export function askedPart(prompt: string): string {
 /** The task a prompt sets, or null: a turn Claude Code made itself, a slash command and bare context set none. */
 export function promptTask(prompt: string, asked = askedPart(prompt)): string | null {
   // A slash command or a lone tag is not a task; a tag the person typed inside a sentence is part of it.
-  if (SYSTEM_TURN.test(prompt) || !asked || asked.startsWith("/") || /^<[^<>]*>$/.test(asked)) return null;
+  if (systemTurn(prompt) || !asked || asked.startsWith("/") || /^<[^<>]*>$/.test(asked)) return null;
   return asked;
 }
 
 /** Prompts are not always typed by a person: reports from subagents arrive the same way, and an app may put context in front of the ask. */
 function promptText(prompt: string, asked: string): string {
-  const system = SYSTEM_TURN.exec(prompt)?.[1];
+  // Whatever text comes with a turn Claude Code made itself, it is not something the person asked.
+  const system = systemTurn(prompt);
   if (system === "agent-message") return "Received a report from another agent";
-  if (system && !asked) return "Received a background task update";
+  if (system) return "Received a background task update";
   return clip(`Asked: ${asked || prompt}`, 140);
 }
 
@@ -506,7 +536,7 @@ export function applyEvent(
       setStatus(state, actor, "working", now);
       const asked = event.prompt ? askedPart(event.prompt) : "";
       // A review command makes the whole turn a review, also when an app put context in front of it.
-      if (!SYSTEM_TURN.test(event.prompt ?? "") && promptStartsReview(asked)) state.reviewing.add(actor.id);
+      if (!systemTurn(event.prompt ?? "") && promptStartsReview(asked)) state.reviewing.add(actor.id);
       else state.reviewing.delete(actor.id);
       // Background work reports by prompting the session: that is how the hub hears it has ended.
       const notice = event.prompt ? readNotification(event.prompt) : null;
