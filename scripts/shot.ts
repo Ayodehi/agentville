@@ -9,35 +9,12 @@
 // URL, that image is saved instead of a screenshot.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import WebSocket from "ws";
-import { chromeCandidates } from "../hub/desktop.ts";
+import { failureReason, findChrome } from "../hub/desktop.ts";
 import { HUB_PORT } from "../shared/events.ts";
-
-/** The first candidate that exists: a full path as given, a bare name on the PATH. */
-function findChrome(): string | null {
-  for (const candidate of chromeCandidates()) {
-    if (isAbsolute(candidate)) {
-      if (existsSync(candidate)) return candidate;
-      continue;
-    }
-    for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-      if (dir && existsSync(join(dir, candidate))) return join(dir, candidate);
-    }
-  }
-  return null;
-}
-
-const CHROME = findChrome();
-if (!CHROME) {
-  console.error("Could not find Google Chrome or Chromium. Install one, or set AGENTVILLE_CHROME to its path.");
-  process.exit(1);
-}
-const DEBUG_PORT = 9333;
-const DATA_URL = "data:image/png;base64,";
-let savedFromScript = false;
 
 const [output, path = "/", wait = "5000", script] = process.argv.slice(2);
 if (!output) {
@@ -45,10 +22,29 @@ if (!output) {
   process.exit(1);
 }
 
+const found = findChrome();
+if ("problem" in found) {
+  console.error(found.problem);
+  process.exit(1);
+}
+const DEBUG_PORT = 9333;
+const DATA_URL = "data:image/png;base64,";
+let savedFromScript = false;
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const profile = mkdtempSync(join(tmpdir(), "agentville-shot-"));
+/** Set if Chrome could not be started or stopped, so the wait for it, and the capture after it, end at once. */
+let chromeGone: string | null = null;
+/** Rejects when Chrome stops, so a request that will never be answered does not wait forever. */
+let stopWaiting: (error: Error) => void = () => {};
+const chromeStopped = new Promise<never>((_, reject) => (stopWaiting = reject));
+chromeStopped.catch(() => {});
+const markGone = (reason: string): void => {
+  chromeGone ??= reason;
+  stopWaiting(new Error(`Chrome stopped: ${chromeGone}`));
+};
 const chrome = spawn(
-  CHROME,
+  found.chrome,
   [
     "--headless=new",
     `--remote-debugging-port=${DEBUG_PORT}`,
@@ -61,9 +57,13 @@ const chrome = spawn(
   ],
   { stdio: "ignore" },
 );
+// Without a listener a failed spawn throws from the event loop, past the cleanup below.
+chrome.on("error", (error) => markGone(failureReason(found.chrome, error)));
+chrome.on("exit", (code, signal) => markGone(failureReason(found.chrome, { status: code, signal })));
 
 async function pageSocketUrl(): Promise<string> {
   for (let attempt = 0; attempt < 50; attempt++) {
+    if (chromeGone) throw new Error(`Chrome did not start: ${chromeGone}`);
     try {
       const targets = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)).json()) as Array<{
         type: string;
@@ -81,7 +81,7 @@ async function pageSocketUrl(): Promise<string> {
 
 try {
   const ws = new WebSocket(await pageSocketUrl());
-  await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
+  await Promise.race([new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject)), chromeStopped]);
 
   let nextId = 1;
   const pending = new Map<number, (result: Record<string, unknown>) => void>();
@@ -100,11 +100,14 @@ try {
     }
   });
   const send = (method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
-    new Promise((resolve) => {
-      const id = nextId++;
-      pending.set(id, resolve);
-      ws.send(JSON.stringify({ id, method, params }));
-    });
+    Promise.race([
+      new Promise<Record<string, unknown>>((resolve) => {
+        const id = nextId++;
+        pending.set(id, resolve);
+        ws.send(JSON.stringify({ id, method, params }));
+      }),
+      chromeStopped,
+    ]);
 
   await send("Runtime.enable");
   await send("Page.enable");

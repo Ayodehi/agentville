@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOTIFY_AFTER_MS, waitingNotice, WaitWatch } from "../hub/notify.ts";
+import { DesktopNotifier, NOTIFY_AFTER_MS, waitingNotice, WaitWatch, type Runner } from "../hub/notify.ts";
 import type { Agent } from "../shared/events.ts";
 
 function agent(id: string, extra: Partial<Agent> = {}): Agent {
@@ -68,4 +68,62 @@ test("the notice says who is waiting and for what", () => {
   assert.equal(notice.title, "A helper of Bram (api) needs you");
   assert.equal(notice.body, "Waiting for your answer · Work");
   assert.equal(waitingNotice(helper, agent("a"), "Work", "Needs permission: push").body, "Needs permission: push · Work");
+});
+
+/** A desktop that ends every notification the given way, keeping what it was asked to run. */
+function fakeDesktop(ending: unknown): { run: Runner; ran: string[][]; logged: string[]; notifier: DesktopNotifier } {
+  const ran: string[][] = [];
+  const logged: string[] = [];
+  const run: Runner = (file, args, done) => {
+    ran.push([file, ...args]);
+    done(ending);
+  };
+  return { run, ran, logged, notifier: new DesktopNotifier(run, "linux", (line) => logged.push(line)) };
+}
+
+const secret = { title: "Bram (api) needs you", body: "Needs permission: run curl -H 'Authorization: Bearer sk-SECRET' · Work" };
+
+test("a notification runs the platform's command and a working notifier is not logged", () => {
+  const desktop = fakeDesktop(null);
+  desktop.notifier.show(secret);
+  desktop.notifier.show(secret);
+  assert.equal(desktop.ran.length, 2);
+  assert.equal(desktop.ran[0]![0], "notify-send");
+  assert.ok(desktop.ran[0]!.includes(secret.body));
+  assert.deepEqual(desktop.logged, []);
+});
+
+test("a missing notifier is reported once, with how to install it, and not tried again", () => {
+  const desktop = fakeDesktop(Object.assign(new Error("spawn notify-send ENOENT"), { code: "ENOENT" }));
+  desktop.notifier.show(secret);
+  desktop.notifier.show(secret);
+  assert.equal(desktop.ran.length, 1);
+  assert.equal(desktop.logged.length, 1);
+  assert.ok(desktop.logged[0]!.includes("notify-send was not found") && desktop.logged[0]!.includes("libnotify"));
+});
+
+test("a notifier that runs but fails is reported once by its exit status, never by the notice's text", () => {
+  // execFile's callback shape: a numeric `code` for the exit status, and no `status`.
+  const desktop = fakeDesktop(Object.assign(new Error(`Command failed: notify-send -- ${secret.title} ${secret.body}`), { code: 1, killed: false, signal: null }));
+  desktop.notifier.show(secret);
+  desktop.notifier.show(secret);
+  assert.equal(desktop.ran.length, 2, "a failure that is not a missing program does not stop later notices");
+  assert.equal(desktop.logged.length, 1, "but it is only said once");
+  assert.ok(desktop.logged[0]!.includes("notify-send exited with status 1"));
+  assert.ok(!desktop.logged[0]!.includes("SECRET") && !desktop.logged[0]!.includes("Bram"));
+});
+
+test("a timed out notifier is reported as stopped, and a later notice is still tried", () => {
+  const desktop = fakeDesktop(Object.assign(new Error("Command failed"), { code: null, killed: true, signal: "SIGTERM" }));
+  desktop.notifier.show(secret);
+  desktop.notifier.show(secret);
+  assert.equal(desktop.ran.length, 2);
+  assert.ok(desktop.logged[0]!.includes("notify-send was stopped by SIGTERM"));
+});
+
+test("where no notifier is known nothing is run", () => {
+  const ran: string[][] = [];
+  const notifier = new DesktopNotifier((file, args) => void ran.push([file, ...args]), "win32", () => assert.fail("nothing to log"));
+  notifier.show(secret);
+  assert.deepEqual(ran, []);
 });

@@ -155,8 +155,7 @@ Notable changes to Agentville. The format follows
 - Clicking a notification opened Script Editor. A village page can now show
   the notifications itself ("Notices" in the header, once allowed in the
   browser), and clicking one opens the village at the villager it is about.
-  With no page open, or the page not allowed, macOS shows them as before.
-
+  With no page open, or the page not allowed, the desktop shows them as before.
 - A prompt that an app driving Claude Code wraps in its own context (saved
   memories, instructions, each in a tag of its own) showed that context in the
   town crier instead of what was asked, and never became the villager's task.
@@ -170,6 +169,32 @@ Notable changes to Agentville. The format follows
   stop judge and a review command.
 - `npm run pair` no longer prints the pairing key when the browser opener runs
   but fails (Node's error message repeated the whole command line).
+- On Linux, `npm run pair` passed the pairing link to `xdg-open` as an
+  argument, which on some desktops became the browser's own and was readable
+  by every account on the machine for as long as it ran. It now opens a
+  forwarding page kept beside the key file, removed once the browser has had
+  time to read it. Pairing also no longer waits for the browser to quit, and
+  refuses without a display instead of reporting a browser that did not open.
+  The command waits about ten seconds before removing that page, says so, and
+  removes it on Ctrl-C too. When it cannot open a browser it again says how to
+  open the village by hand.
+- A notifier that is installed but fails (no notification daemon over SSH, in
+  tmux or under a service) wrote each notice's text to the hub's log on every
+  wait. The hub now says why once, without the text, and a failure that is
+  not a missing program (a timeout, one bad exit) no longer stops later
+  notices from being tried.
+- `AGENTVILLE_CHROME` was ignored unless absolute and present, and a path to
+  something that cannot be run left `npm run shot` crashing with its temporary
+  profile behind. It is now resolved (a bare name such as `google-chrome-beta`
+  is looked up on the `PATH`), checked, and reported when unusable. Chrome
+  stopping partway through a screenshot now ends it with the reason instead
+  of hanging.
+- Notification text could carry Unicode line separators, bidirectional marks
+  (including the left-to-right, right-to-left and Arabic letter marks) and
+  zero-width characters through to the desktop; they are dropped like control
+  characters.
+- The village header and troubleshooting said macOS where they meant the
+  desktop.
 
 ## [1.1.0] - 2026-12-02
 

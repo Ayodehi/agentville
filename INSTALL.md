@@ -199,15 +199,22 @@ Everything above works the same way. The differences:
   (`libnotify-bin` on Debian and Ubuntu). They need a desktop session with a
   notification daemon, which GNOME, KDE and most others run. Without
   `notify-send` the hub says so once and carries on without notifications.
-- **`npm run pair`** opens the browser with `xdg-open`. On a machine without a
-  desktop (over SSH, say) it cannot, and tells you where the key is kept so you
-  can open the link yourself. If the link opens in something other than a
-  browser, no default browser is set yet: choose one in your desktop's
-  settings.
+- **`npm run pair`** opens the browser with `xdg-open`. It opens a small page
+  in `data/` that forwards to the village, rather than the link itself, since
+  on some desktops `xdg-open` runs the browser with the link as an argument,
+  where other accounts on the machine could read it from `/proc`. Without a
+  display (over SSH, say) pairing refuses: run it from a terminal in a desktop
+  session on the hub's machine, or open the link by hand with the key from
+  `data/page-key`. The command waits about ten seconds so the browser can read
+  the page before it is removed. If the page opens in an editor instead of a
+  browser, the default application for HTML files is wrong: choose a browser
+  in your desktop's settings.
 - **`npm run shot`** looks for `google-chrome-stable`, `google-chrome`,
-  `chromium` or `chromium-browser` on your `PATH`, or the path in
-  `AGENTVILLE_CHROME`.
-- **The hooks** need `curl` and a POSIX `sh`, which every distribution has.
+  `chromium` or `chromium-browser` on your `PATH`, or the path or `PATH` name in
+  `AGENTVILLE_CHROME`, which must then point at something that can be run.
+- **The hooks** need a POSIX `sh` and `curl`. Install `curl` if it is missing
+  (Ubuntu Desktop does not ship it): without it the hooks fail quietly and
+  nobody appears in the village.
 
 Remember the hub is local only: keep it on the machine your Claude Code
 sessions run on, and see [SECURITY.md](SECURITY.md) before running it on a
@@ -219,7 +226,7 @@ machine other people log in to.
 |---|---|
 | `AGENTVILLE_PORT` | Port for the hub, the hook installer and the hooks (default `4747`). Set it when installing hooks, when starting the hub, and in the environment your Claude Code sessions run in. |
 | `AGENTVILLE_NOTIFY=0` | No desktop notifications. |
-| `AGENTVILLE_CHROME` | Path to Chrome or Chromium for `npm run shot`, if it is not found by itself. |
+| `AGENTVILLE_CHROME` | Path (or `PATH` name) of Chrome or Chromium for `npm run shot`, if it is not found by itself. A path that cannot be run is an error, not skipped. |
 | `AGENTVILLE_LOG_EVENTS=1` | Write raw hook events to `data/events.jsonl` for debugging. They contain your prompts and tool input. |
 
 ## Where your data is kept
@@ -302,13 +309,14 @@ Then delete this folder and, if you want the village's records gone too, the
 Pairing is per browser, and `localhost` and `127.0.0.1` count as different
 sites to a browser: use the address the command opens.
 
-**Clicking a notification opens Script Editor.** That notification was shown
-by macOS on the hub's behalf, and macOS decides what clicking it opens. Click
-"Notices by macOS" in the village's header and allow notifications: they are
-then shown by the page ("Notices here"), and clicking one brings up the village
-at the villager it is about. This needs a village page open in some tab, and
-your browser allowed to notify in System Settings; with no page open, macOS
-shows them as before.
+**Clicking a notification does not open the village** (on macOS it opens
+Script Editor). That notification was shown by the desktop on the hub's behalf,
+and the desktop decides what clicking it opens. Click "Notices by the desktop"
+in the village's header and allow notifications: they are then shown by the
+page ("Notices here"), and clicking one brings up the village at the villager
+it is about. This needs a village page open in some tab, and your browser
+allowed to notify (on macOS, in System Settings); with no page open, the
+desktop shows them as before.
 
 **A question does not appear in the village.** Sessions started before the
 hooks were last installed do not have the asking hook; run
