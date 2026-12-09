@@ -34,6 +34,7 @@ test("a notice says which task, and whether it has ended", () => {
   assert.deepEqual(readNotification(notice("b1", true)), { taskId: "b1", ended: true });
   assert.deepEqual(readNotification(notice("m1", false)), { taskId: "m1", ended: false }, "a monitor's event: still running");
   assert.equal(readNotification("please run <task-notification>"), null, "only at the start of a prompt");
+  assert.equal(readNotification("<task-notification-banner><task-id>b1</task-id></task-notification-banner>"), null, "a longer tag name is not a notice");
   assert.equal(readNotification("<task-notification><summary>no id</summary></task-notification>"), null);
   assert.equal(stoppedTask("TaskStop", { task_id: "b1" }), "b1");
   assert.equal(stoppedTask("Bash", { task_id: "b1" }), null);

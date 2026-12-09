@@ -5,6 +5,7 @@
 import { open, readdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { AgentDetails, Turn } from "../shared/events.ts";
+import { promptTask } from "./state.ts";
 
 const MESSAGE_LIMIT = 700;
 
@@ -36,8 +37,10 @@ export function summarise(lines: string[], summary: Summary = emptySummary()): S
     } catch {
       continue;
     }
-    if (record?.type === "last-prompt" && typeof record.lastPrompt === "string" && !/^\s*[<\/]/.test(record.lastPrompt)) {
-      const prompt = record.lastPrompt.replace(/\s+/g, " ").trim();
+    // The same rule as the villager's task, so the two agree after a restart.
+    const asked = record?.type === "last-prompt" && typeof record.lastPrompt === "string" ? promptTask(record.lastPrompt) : null;
+    if (asked) {
+      const prompt = asked.replace(/\s+/g, " ").trim();
       summary.lastPrompt = prompt.length > 240 ? `${prompt.slice(0, 239)}…` : prompt;
       continue;
     }
