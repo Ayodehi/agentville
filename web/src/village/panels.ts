@@ -553,7 +553,15 @@ export class Panels {
     buttons.append(choice("Allow", () => ({ allow: true })), ...(ask.rules ?? []).map((rule, index) => choice(rule, () => ({ allow: true, rule: index }))));
     const refusal = el("div", "choices");
     refusal.append(reason, choice("Deny", () => ({ allow: false, message: reason.value }), "deny"));
+    // Another screen cannot answer: it is shown what is being asked, and told where to answer.
+    if (!ON_THIS_MACHINE) return this.watchedCard(card, el("h3", "", `Asking for permission: ${ask.title ?? ask.tool}`), el("pre", "detail", ask.detail ?? ""));
     card.append(el("h3", "", `Needs your permission: ${ask.title ?? ask.tool}`), el("pre", "detail", ask.detail ?? ""), buttons, refusal, problem, el("p", "hint", "Also asked in its terminal. Whichever you answer first counts."));
+    return card;
+  }
+
+  /** A card as another screen sees it: what is asked, with nothing to press. */
+  private watchedCard(card: HTMLElement, ...content: HTMLElement[]): HTMLElement {
+    card.append(...content, el("p", "hint", "Answer on the computer running Agentville, or in the terminal."));
     return card;
   }
 
@@ -563,6 +571,9 @@ export class Panels {
     card.dataset.ask = ask.id;
     const problem = el("p", "warn");
     const readers: Array<() => [string, string[]]> = [];
+    if (!ON_THIS_MACHINE) {
+      return this.watchedCard(card, ...(ask.questions ?? []).map((question) => el("p", "", question.header ? `${question.header}: ${question.question}` : question.question)));
+    }
     for (const [index, question] of (ask.questions ?? []).entries()) {
       const set = el("fieldset");
       set.append(el("legend", "", question.header ? `${question.header}: ${question.question}` : question.question));

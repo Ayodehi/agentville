@@ -474,10 +474,12 @@ const sayToHub = connectHub(
 const NOTICES_STORE = "agentville.notices";
 const noticesButton = document.getElementById("notices")!;
 const canNotify = "Notification" in window;
-const noticesOn = (): boolean => canNotify && !demo && Notification.permission === "granted" && localStorage.getItem(NOTICES_STORE) !== "0";
+const noticesOn = (): boolean => ON_THIS_MACHINE && canNotify && !demo && Notification.permission === "granted" && localStorage.getItem(NOTICES_STORE) !== "0";
 
 /** Tell the hub whether this page shows notifications, and say so in the header. */
 function announceNotices(): void {
+  // The hub ignores what another screen says about notices, so there is nothing to offer there.
+  if (!ON_THIS_MACHINE) return void (noticesButton.hidden = true);
   sayToHub({ type: "notifier", on: noticesOn() });
   noticesButton.hidden = !canNotify || demo;
   if (!canNotify) return;

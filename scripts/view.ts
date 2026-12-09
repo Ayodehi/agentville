@@ -11,11 +11,11 @@
 
 import { networkInterfaces } from "node:os";
 import { HUB_PORT } from "../shared/events.ts";
-import { loadViewKey, viewLinks, VIEW_KEY_FILE } from "../hub/access.ts";
+import { ipv4Addresses, loadViewKey, viewLinks, VIEW_KEY_FILE } from "../hub/access.ts";
 
 const fresh = process.argv.includes("--new");
 const key = loadViewKey(VIEW_KEY_FILE, fresh);
-const addresses = Object.values(networkInterfaces()).flatMap((list) => (list ?? []).filter((entry) => !entry.internal && entry.family === "IPv4").map((entry) => entry.address));
+const addresses = ipv4Addresses(networkInterfaces());
 
 if (addresses.length === 0) {
   console.log("This machine has no network address other than its own loopback, so no other screen can reach it.");

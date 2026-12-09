@@ -53,7 +53,8 @@ import { clip } from "../shared/describe.ts";
 import { connectorFindings, hookFindings, listConnectors, signInFindings, type ConnectorState } from "./upkeep.ts";
 import { signInWarnings } from "./residents.ts";
 import { KEY_HEADER, keyMatches, loadKey } from "./pageKey.ts";
-import { isLoopback, lanSetting, loadViewKey, splitTarget, viewerDecision, type ViewerRequest } from "./access.ts";
+import { fsRootsOf, ipv4Addresses, isLoopback, lanSetting, loadViewKey, splitTarget, viewerDecision, type ViewerRequest } from "./access.ts";
+import { beat, type Pingable } from "./heartbeat.ts";
 import { networkInterfaces } from "node:os";
 import type { Duplex } from "node:stream";
 
@@ -87,7 +88,7 @@ const pageKey = loadKey();
 let addressCache = { at: 0, list: [] as string[] };
 function lanAddresses(): string[] {
   if (Date.now() - addressCache.at > 5000) {
-    addressCache = { at: Date.now(), list: Object.values(networkInterfaces()).flatMap((list) => (list ?? []).filter((entry) => !entry.internal).map((entry) => entry.address.toLowerCase())) };
+    addressCache = { at: Date.now(), list: ipv4Addresses(networkInterfaces()) };
   }
   return addressCache.list;
 }
@@ -96,14 +97,14 @@ function lanAddresses(): string[] {
  * Both the path as written and its real path, since Vite uses one or the other depending on a symlinked node_modules.
  */
 const viewerFsRoots = ["../shared", "../node_modules"].flatMap((relative) => {
-  const written = fileURLToPath(new URL(relative, import.meta.url)).replace(/\/$/, "");
+  const written = fileURLToPath(new URL(relative, import.meta.url));
   let real = written;
   try {
     real = realpathSync(written);
   } catch {
     // not there: the written form is all there is
   }
-  return [...new Set([`${written}/`, `${real}/`])];
+  return [...new Set([...fsRootsOf(written), ...fsRootsOf(real)])];
 });
 type Environment = (typeof environments)[number];
 /** What is in force for each environment: agentville.local.json with the Settings panel's changes laid over it. */
@@ -233,6 +234,10 @@ const notifiers = new Set<WebSocket>();
 const viewerSockets = new Set<WebSocket>();
 /** How many other screens may watch at once, and how far one may fall behind before it is dropped. */
 const MAX_VIEWERS = 16;
+/** A viewer that has not answered a ping for this long (two beats) is gone. */
+const VIEWER_BEAT_MS = 30_000;
+const unanswered = new Set<Pingable>();
+setInterval(() => beat(viewerSockets, unanswered), VIEWER_BEAT_MS).unref();
 const VIEWER_BUFFER_LIMIT = 1024 * 1024;
 /** Refuse an upgrade and close the socket: end() alone leaves it half open, and nothing else would ever close it. */
 function refuseUpgrade(socket: Duplex, status = "403 Forbidden"): void {
@@ -1920,11 +1925,16 @@ http.on("upgrade", (req, socket, head) => {
   if (!isLoopback(req.socket.remoteAddress)) {
     // Another screen may follow the village, with the view key, and nothing else. Nothing from the network may take the hub down.
     try {
+      req.socket.setKeepAlive(true, VIEWER_BEAT_MS);
       if (viewerDecision(asViewer(req, true), lan, viewKey, HUB_PORT, lanAddresses(), WS_PATH, viewerFsRoots).kind !== "read") return refuseUpgrade(socket);
       if (viewerSockets.size >= MAX_VIEWERS) return refuseUpgrade(socket, "503 Service Unavailable");
       return wss.handleUpgrade(req, socket, head, (ws) => {
         viewerSockets.add(ws);
-        ws.on("close", () => viewerSockets.delete(ws));
+        ws.on("pong", () => unanswered.delete(ws));
+        ws.on("close", () => {
+          viewerSockets.delete(ws);
+          unanswered.delete(ws);
+        });
         wss.emit("connection", ws);
       });
     } catch {

@@ -20,7 +20,8 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const VIEW_KEY_FILE = fileURLToPath(new URL("../data/view-key", import.meta.url));
-export const VIEW_COOKIE = "agentville-view";
+/** Cookies ignore ports, so two hubs on one machine would share a plain name and overwrite each other's key. */
+export const viewCookieName = (port: number): string => `agentville-view-${port}`;
 /** How long a screen stays able to watch before it needs the link again. */
 const VIEW_COOKIE_SECONDS = 30 * 24 * 3600;
 
@@ -55,8 +56,12 @@ function readViewKey(file: string): string | null {
   try {
     const kept = readFileSync(file, "utf8").trim();
     if (!/^[a-f0-9]{48}$/.test(kept)) return null;
-    // A key written by hand, or by an older version, may be readable by others: it is made private again.
-    chmodSync(file, 0o600);
+    try {
+      // A key written by hand, or by an older version, may be readable by others: it is made private again.
+      chmodSync(file, 0o600);
+    } catch {
+      // A good key stays in use even where the mode cannot be changed (a file owned by someone else, a share).
+    }
     return kept;
   } catch {
     return null; // none yet
@@ -107,10 +112,11 @@ function same(given: string | null | undefined, key: string): boolean {
 }
 
 /** The view key a request's cookies carry, if any. */
-export function viewKeyOf(cookieHeader: string | undefined): string | null {
+export function viewKeyOf(cookieHeader: string | undefined, port: number): string | null {
+  const wanted = viewCookieName(port);
   for (const part of (cookieHeader ?? "").split(";")) {
     const [name, ...rest] = part.trim().split("=");
-    if (name === VIEW_COOKIE) return rest.join("=");
+    if (name === wanted) return rest.join("=");
   }
   return null;
 }
@@ -120,7 +126,27 @@ export function viewKeyOf(cookieHeader: string | undefined): string | null {
 // and on the hop from a link tapped in another app (WebKit bugs 200345, 232666), so a
 // phone would be locked out. Lax is still never sent on another site's requests from
 // inside its page, and nothing a view key reaches can change anything.
-export const viewCookie = (key: string): string => `${VIEW_COOKIE}=${key}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${VIEW_COOKIE_SECONDS}`;
+export const viewCookie = (key: string, port: number): string => `${viewCookieName(port)}=${key}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${VIEW_COOKIE_SECONDS}`;
+
+/**
+ * This machine's IPv4 addresses, the only ones the hub listens on (0.0.0.0). `family` is a number in some Node versions.
+ */
+export function ipv4Addresses(interfaces: Record<string, Array<{ address: string; family: string | number; internal: boolean }> | undefined>): string[] {
+  return Object.values(interfaces).flatMap((list) => (list ?? []).filter((entry) => !entry.internal && (entry.family === "IPv4" || entry.family === 4)).map((entry) => entry.address.toLowerCase()));
+}
+
+/**
+ * The folder names under which Vite serves a directory as /@fs/<root>. On Windows a path such as C:\repo\shared is
+ * served as /@fs/C:/repo/shared, so backslashes become slashes and a drive letter gets the leading slash; the drive
+ * letter is offered in both cases, since either may be what the page was given.
+ */
+export function fsRootsOf(directory: string): string[] {
+  const slashed = directory.replace(/\\/g, "/").replace(/\/+$/, "");
+  const rooted = slashed.startsWith("/") ? slashed : `/${slashed}`;
+  const drive = rooted.match(/^\/([a-z]):/i);
+  const forms = drive ? [rooted, `/${drive[1]!.toLowerCase()}${rooted.slice(2)}`, `/${drive[1]!.toUpperCase()}${rooted.slice(2)}`] : [rooted];
+  return [...new Set(forms.map((form) => `${form}/`))];
+}
 
 /** The links that open the village on another screen, one per address of this machine. */
 export const viewLinks = (addresses: string[], port: number, key: string): string[] => addresses.map((address) => `http://${address.includes(":") ? `[${address}]` : address}:${port}/view?key=${key}`);
@@ -238,9 +264,9 @@ export function viewerDecision(request: ViewerRequest, lan: LanView, viewKey: st
   // A browser names its origin on anything but a plain page load; it must be the village as this screen knows it.
   if (request.origin !== undefined && request.origin !== `http://${request.host!.toLowerCase()}`) return deny;
   if (request.path === "/view" && request.method === "GET" && !request.upgrade) {
-    return same(request.query.get("key"), viewKey) ? { kind: "admit", cookie: viewCookie(viewKey) } : deny;
+    return same(request.query.get("key"), viewKey) ? { kind: "admit", cookie: viewCookie(viewKey, port) } : deny;
   }
-  if (!same(viewKeyOf(request.cookie), viewKey)) return deny;
+  if (!same(viewKeyOf(request.cookie, port), viewKey)) return deny;
   // The live connection is asked for exactly as the page asks for it, with no query.
   if (request.upgrade) return request.method === "GET" && request.path === wsPath && !request.rawQuery ? { kind: "read" } : deny;
   return viewerMayRead(request.method, request.path, request.query, fsRoots, request.rawQuery ?? "") ? { kind: "read" } : deny;

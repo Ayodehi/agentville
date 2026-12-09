@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isLoopback, lanSetting, loadViewKey, publishViewKey, splitTarget, viewCookie, viewerDecision, viewerHostAllowed, viewerMayRead, viewKeyOf, viewLinks, type LanView, type ViewerRequest } from "../hub/access.ts";
+import { beat } from "../hub/heartbeat.ts";
+import { fsRootsOf, ipv4Addresses, isLoopback, lanSetting, loadViewKey, publishViewKey, splitTarget, viewCookie, viewerDecision, viewerHostAllowed, viewerMayRead, viewKeyOf, viewLinks, type LanView, type ViewerRequest } from "../hub/access.ts";
 
 const KEY = "a".repeat(48);
 const PAGE_KEY = "b".repeat(48);
@@ -15,7 +16,7 @@ const LAN: LanView = { enabled: true, address: "0.0.0.0", names: ["macbook.local
 // Split as the hub does: the path as sent, never normalised, so these tests see what the hub sees.
 function request(method: string, url: string, extra: Partial<ViewerRequest> = {}): ViewerRequest {
   const { path, query, rawQuery } = splitTarget(url);
-  return { method, path, query, rawQuery, host: "192.168.1.20:4747", origin: undefined, cookie: `agentville-view=${KEY}`, ...extra };
+  return { method, path, query, rawQuery, host: "192.168.1.20:4747", origin: undefined, cookie: `agentville-view-${PORT}=${KEY}`, ...extra };
 }
 const FS_ROOTS = ["/repo/shared/", "/repo/node_modules/"];
 const decide = (req: ViewerRequest, lan = LAN): string => viewerDecision(req, lan, KEY, PORT, ADDRESSES, "/ws", FS_ROOTS).kind;
@@ -72,10 +73,10 @@ test("a screen with the view key may read the page and the village", () => {
 
 test("without the view key, or with the wrong one, nothing is shown", () => {
   assert.equal(decide(request("GET", "/state", { cookie: undefined })), "deny");
-  assert.equal(decide(request("GET", "/", { cookie: `agentville-view=${"c".repeat(48)}` })), "deny");
-  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view=${KEY.slice(1)}` })), "deny");
+  assert.equal(decide(request("GET", "/", { cookie: `agentville-view-${PORT}=${"c".repeat(48)}` })), "deny");
+  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view-${PORT}=${KEY.slice(1)}` })), "deny");
   // The pairing key is not a view key.
-  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view=${PAGE_KEY}` })), "deny");
+  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view-${PORT}=${PAGE_KEY}` })), "deny");
   assert.equal(decide(request("GET", "/ws", { upgrade: true, cookie: undefined, origin: "http://192.168.1.20:4747" })), "deny");
 });
 
@@ -86,7 +87,7 @@ test("the view link admits a screen once, with a cookie its scripts cannot read"
   assert.match(cookie, /HttpOnly/);
   // Lax: Safari drops Strict cookies on restored tabs and on links tapped in other apps.
   assert.match(cookie, /SameSite=Lax/);
-  assert.equal(viewKeyOf(cookie.split(";")[0]), KEY);
+  assert.equal(viewKeyOf(cookie.split(";")[0], PORT), KEY);
   assert.equal(decide(request("GET", "/view?key=nope", { cookie: undefined })), "deny");
   assert.equal(decide(request("GET", `/view?key=${PAGE_KEY}`, { cookie: undefined })), "deny");
   assert.equal(decide(request("POST", `/view?key=${KEY}`, { cookie: undefined })), "deny");
@@ -138,7 +139,7 @@ test("the view key is kept private, and --new replaces it", () => {
   assert.notEqual(second, first);
   assert.equal(readFileSync(file, "utf8").trim(), second);
   assert.deepEqual(viewLinks(["192.168.1.20", "fe80::1"], 4747, second), [`http://192.168.1.20:4747/view?key=${second}`, `http://[fe80::1]:4747/view?key=${second}`]);
-  assert.match(viewCookie(second), /^agentville-view=[a-f0-9]{48}; Path=\/;/);
+  assert.match(viewCookie(second, 4747), /^agentville-view-4747=[a-f0-9]{48}; Path=\/;/);
 });
 
 test("two first uses at once end up with one key: the one already published wins", () => {
@@ -180,9 +181,9 @@ test("a target that would not parse as a URL is refused, not thrown on", () => {
 test("a key of the right length with a character outside ASCII is refused, not thrown on", () => {
   const odd = `${"a".repeat(47)}\u00e9`;
   assert.equal(odd.length, KEY.length);
-  assert.doesNotThrow(() => decide(request("GET", "/state", { cookie: `agentville-view=${odd}` })));
-  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view=${odd}` })), "deny");
-  assert.equal(decide(request("GET", "/ws", { cookie: `agentville-view=${odd}`, upgrade: true })), "deny");
+  assert.doesNotThrow(() => decide(request("GET", "/state", { cookie: `agentville-view-${PORT}=${odd}` })));
+  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view-${PORT}=${odd}` })), "deny");
+  assert.equal(decide(request("GET", "/ws", { cookie: `agentville-view-${PORT}=${odd}`, upgrade: true })), "deny");
   assert.equal(decide(request("GET", `/view?key=${encodeURIComponent(odd)}`, { cookie: undefined })), "deny");
 });
 
@@ -248,3 +249,68 @@ test("the page itself takes its plain options, still with no escapes", () => {
   for (const bad of ["/?a=%1b%5b2K", "/?raw", "/?ambient#x", "/?a?b", "/?" + "a".repeat(201)]) assert.equal(decide(request("GET", bad)), "deny", bad);
 });
 
+
+test("the cookie is named for the hub's port, so two hubs on one machine do not share it", () => {
+  assert.equal(viewKeyOf(`agentville-view-4747=${KEY}`, 4748), null);
+  assert.equal(viewKeyOf(`agentville-view-4748=${PAGE_KEY}; agentville-view-4747=${KEY}`, 4747), KEY);
+  assert.equal(viewKeyOf(`agentville-view=${KEY}`, 4747), null);
+  assert.equal(decide(request("GET", "/state", { cookie: `agentville-view=${KEY}` })), "deny");
+  assert.match(viewCookie(KEY, 4748), /^agentville-view-4748=/);
+});
+
+test("a key file whose mode cannot be changed is still used", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agentville-view-"));
+  const file = join(dir, "view-key");
+  writeFileSync(file, `${KEY}\n`, { mode: 0o600 });
+  chmodSync(dir, 0o500);
+  try {
+    // Only meaningful where the file's owner may not chmod it; as root chmod succeeds and the key is simply read.
+    assert.equal(loadViewKey(file), KEY);
+  } finally {
+    chmodSync(dir, 0o700);
+  }
+  writeFileSync(file, `${KEY}\n`, { mode: 0o644 });
+  assert.equal(loadViewKey(file), KEY);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+});
+
+test("only IPv4 addresses are offered, since the hub listens on 0.0.0.0", () => {
+  const interfaces = {
+    en0: [
+      { address: "192.168.1.20", family: "IPv4", internal: false },
+      { address: "FE80::1", family: "IPv6", internal: false },
+    ],
+    old: [{ address: "10.0.0.5", family: 4, internal: false }],
+    lo0: [{ address: "127.0.0.1", family: "IPv4", internal: true }],
+    down: undefined,
+  };
+  assert.deepEqual(ipv4Addresses(interfaces), ["192.168.1.20", "10.0.0.5"]);
+});
+
+test("folders are named as Vite serves them under /@fs/, on Windows too", () => {
+  assert.deepEqual(fsRootsOf("/repo/shared"), ["/repo/shared/"]);
+  assert.deepEqual(fsRootsOf("/repo/shared/"), ["/repo/shared/"]);
+  assert.deepEqual(fsRootsOf("C:\\Users\\me\\agentville\\shared"), ["/C:/Users/me/agentville/shared/", "/c:/Users/me/agentville/shared/"]);
+  const roots = fsRootsOf("C:\\Users\\me\\agentville\\node_modules");
+  assert.equal(viewerMayRead("GET", "/@fs/C:/Users/me/agentville/node_modules/three/build/three.module.js", new URLSearchParams(), roots), true);
+  assert.equal(viewerMayRead("GET", "/@fs/C:/Users/me/secret.txt", new URLSearchParams(), roots), false);
+});
+
+test("the sounds page keeps its script in a file, which a viewer may fetch", () => {
+  assert.equal(viewerMayRead("GET", "/sounds.html", new URLSearchParams(), FS_ROOTS), true);
+  assert.equal(viewerMayRead("GET", "/src/soundsPage.ts", new URLSearchParams("t=1"), FS_ROOTS, "t=1"), true);
+  assert.doesNotMatch(readFileSync(new URL("../web/sounds.html", import.meta.url), "utf8"), /<script(?![^>]*\bsrc=)[^>]*>\s*\S/, "no inline script: Vite would serve it as ?html-proxy, which viewers are refused");
+});
+
+test("a viewer that misses a pong is dropped on the next beat", () => {
+  const log: string[] = [];
+  const socket = (name: string) => ({ ping: () => log.push(`ping ${name}`), terminate: () => log.push(`terminate ${name}`) });
+  const alive = socket("alive");
+  const gone = socket("gone");
+  const waiting = new Set<ReturnType<typeof socket>>();
+  beat([alive, gone], waiting);
+  waiting.delete(alive); // its pong arrived
+  beat([alive, gone], waiting);
+  assert.deepEqual(log, ["ping alive", "ping gone", "ping alive", "terminate gone"]);
+  assert.equal(waiting.has(gone), false);
+});
