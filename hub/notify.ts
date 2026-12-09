@@ -89,8 +89,10 @@ const runCommand: Runner = (file, args, done) => void execFile(file, args, { tim
 
 /** Raises desktop notifications (macOS, or Linux with notify-send). Does nothing elsewhere, and never throws. */
 export class DesktopNotifier {
-  /** Set once the notifier has failed, so the hub says so once rather than on every wait. */
-  private failed = false;
+  /** Set once the notifier is known to be missing: nothing is gained by trying again. */
+  private missing = false;
+  /** Set once a failure has been logged, so the hub says so once rather than on every wait. */
+  private reported = false;
 
   constructor(
     private readonly run: Runner = runCommand,
@@ -99,19 +101,24 @@ export class DesktopNotifier {
   ) {}
 
   show(notice: Notice): void {
-    if (this.failed || process.env.AGENTVILLE_NOTIFY === "0") return;
+    if (this.missing || process.env.AGENTVILLE_NOTIFY === "0") return;
     const command = notificationCommand(notice, this.platform);
     if (!command) return;
     this.run(command.file, command.args, (error) => {
+      if (!error) return;
+      // Only a missing program is permanent. A timeout or one non-zero exit may pass, so later notices still try.
+      const gone = (error as NodeJS.ErrnoException).code === "ENOENT";
+      if (gone) this.missing = true;
       // Several waits can fall due together, so more than one attempt may fail before the first is reported.
-      if (!error || this.failed) return;
-      this.failed = true;
+      if (this.reported) return;
+      this.reported = true;
       // The reason, never node's own message: that repeats the command line, which is the notice itself.
-      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
-      const why = missing
-        ? `${command.file} was not found. Install it (on Linux, the libnotify package)`
-        : failureReason(command.file, error) + (this.platform === "linux" ? ", which usually means no notification daemon can be reached from where the hub runs (over SSH, in tmux, or as a service)" : "");
-      this.log(`notification: ${why}, so there will be no desktop notifications until the hub is restarted. Set AGENTVILLE_NOTIFY=0 to silence this.`);
+      if (gone) {
+        this.log(`notification: ${command.file} was not found. Install it (on Linux, the libnotify package), so there will be no desktop notifications until the hub is restarted. Set AGENTVILLE_NOTIFY=0 to silence this.`);
+        return;
+      }
+      const hint = this.platform === "linux" ? ", which usually means no notification daemon can be reached from where the hub runs (over SSH, in tmux, or as a service)" : "";
+      this.log(`notification: ${failureReason(command.file, error)}${hint}. Notices are still tried, but this is only said once. Set AGENTVILLE_NOTIFY=0 to silence this.`);
     });
   }
 }

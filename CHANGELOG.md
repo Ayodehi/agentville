@@ -103,14 +103,24 @@ Notable changes to Agentville. The format follows
   forwarding page kept beside the key file, removed once the browser has had
   time to read it. Pairing also no longer waits for the browser to quit, and
   refuses without a display instead of reporting a browser that did not open.
+  The command waits about ten seconds before removing that page, says so, and
+  removes it on Ctrl-C too. When it cannot open a browser it again says how to
+  open the village by hand.
 - A notifier that is installed but fails (no notification daemon over SSH, in
   tmux or under a service) wrote each notice's text to the hub's log on every
-  wait. The hub now says why once, without the text.
+  wait. The hub now says why once, without the text, and a failure that is
+  not a missing program (a timeout, one bad exit) no longer stops later
+  notices from being tried.
 - `AGENTVILLE_CHROME` was ignored unless absolute and present, and a path to
   something that cannot be run left `npm run shot` crashing with its temporary
-  profile behind. It is now resolved, checked, and reported when unusable.
-- Notification text could carry Unicode line separators and bidirectional
-  marks through to the desktop; they are dropped like control characters.
+  profile behind. It is now resolved (a bare name such as `google-chrome-beta`
+  is looked up on the `PATH`), checked, and reported when unusable. Chrome
+  stopping partway through a screenshot now ends it with the reason instead
+  of hanging.
+- Notification text could carry Unicode line separators, bidirectional marks
+  (including the left-to-right, right-to-left and Arabic letter marks) and
+  zero-width characters through to the desktop; they are dropped like control
+  characters.
 - The village header and troubleshooting said macOS where they meant the
   desktop.
 

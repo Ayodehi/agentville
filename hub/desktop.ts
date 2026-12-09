@@ -15,10 +15,12 @@ export interface Command {
 /**
  * Characters that would move text onto another line, or reorder it, are dropped
  * from anything shown, so a notification stays on one line and reads as written.
- * The second group is the Unicode line and paragraph separators and next line,
- * the third and fourth the bidirectional embedding, override and isolate marks.
+ * That is the control characters (including next line), the Unicode line and
+ * paragraph separators, zero-width characters, and the bidirectional marks:
+ * left-to-right, right-to-left and Arabic letter marks, and the embedding,
+ * override and isolate controls.
  */
-const oneLine = (text: string): string => text.replace(/[\u0000-\u001f\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ");
+const oneLine = (text: string): string => text.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, " ");
 
 /** AppleScript string literal: only quotes and backslashes need escaping. */
 function appleScriptString(text: string): string {
@@ -97,6 +99,8 @@ export function forwardingPage(url: string): string {
 export function failureReason(file: string, error: unknown): string {
   const { code, status, signal } = (error ?? {}) as { code?: unknown; status?: unknown; signal?: unknown };
   if (code === "ENOENT") return `${file} is not installed`;
+  // execFile's callback reports a failed exit as a numeric `code`; spawn's exit event and execFileSync use `status`.
+  if (typeof code === "number") return `${file} exited with status ${code}`;
   if (typeof status === "number") return `${file} exited with status ${status}`;
   if (typeof signal === "string") return `${file} was stopped by ${signal}`;
   return `${file} could not be run`;
@@ -119,9 +123,17 @@ export function runnable(path: string): boolean {
   }
 }
 
+function onPath(name: string, env: NodeJS.ProcessEnv, canRun: (path: string) => boolean): string | null {
+  for (const dir of (env.PATH ?? "").split(delimiter)) {
+    if (dir && canRun(join(dir, name))) return join(dir, name);
+  }
+  return null;
+}
+
 /**
  * The Chrome to take screenshots with, or why there is none. AGENTVILLE_CHROME,
- * if set, is taken relative to the working directory and has to be runnable: a
+ * if set, is a path (relative ones to the working directory) or a bare name on
+ * the PATH, and has to be runnable: a
  * wrong value is reported rather than quietly passed over for another Chrome.
  */
 export function findChrome(
@@ -130,8 +142,10 @@ export function findChrome(
   canRun: (path: string) => boolean = runnable,
 ): { chrome: string } | { problem: string } {
   if (env.AGENTVILLE_CHROME) {
-    const chosen = resolve(env.AGENTVILLE_CHROME);
-    if (canRun(chosen)) return { chrome: chosen };
+    // A bare name is a program on the PATH, like the built-in candidates; anything with a slash is a path.
+    const wanted = env.AGENTVILLE_CHROME;
+    const chosen = wanted.includes("/") ? resolve(wanted) : onPath(wanted, env, canRun);
+    if (chosen && canRun(chosen)) return { chrome: chosen };
     return { problem: `AGENTVILLE_CHROME is set to ${env.AGENTVILLE_CHROME}, which is not a program that can be run` };
   }
   for (const candidate of chromeCandidates(platform)) {
@@ -139,9 +153,8 @@ export function findChrome(
       if (canRun(candidate)) return { chrome: candidate };
       continue;
     }
-    for (const dir of (env.PATH ?? "").split(delimiter)) {
-      if (dir && canRun(join(dir, candidate))) return { chrome: join(dir, candidate) };
-    }
+    const found = onPath(candidate, env, canRun);
+    if (found) return { chrome: found };
   }
   return { problem: "Could not find Google Chrome or Chromium. Install one, or set AGENTVILLE_CHROME to its path." };
 }

@@ -33,8 +33,16 @@ let savedFromScript = false;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const profile = mkdtempSync(join(tmpdir(), "agentville-shot-"));
-/** Set if Chrome could not be started or stopped before it could be reached, so the wait for it ends at once. */
+/** Set if Chrome could not be started or stopped, so the wait for it, and the capture after it, end at once. */
 let chromeGone: string | null = null;
+/** Rejects when Chrome stops, so a request that will never be answered does not wait forever. */
+let stopWaiting: (error: Error) => void = () => {};
+const chromeStopped = new Promise<never>((_, reject) => (stopWaiting = reject));
+chromeStopped.catch(() => {});
+const markGone = (reason: string): void => {
+  chromeGone ??= reason;
+  stopWaiting(new Error(`Chrome stopped: ${chromeGone}`));
+};
 const chrome = spawn(
   found.chrome,
   [
@@ -50,8 +58,8 @@ const chrome = spawn(
   { stdio: "ignore" },
 );
 // Without a listener a failed spawn throws from the event loop, past the cleanup below.
-chrome.on("error", (error) => (chromeGone = failureReason(found.chrome, error)));
-chrome.on("exit", (code, signal) => (chromeGone ??= failureReason(found.chrome, { status: code, signal })));
+chrome.on("error", (error) => markGone(failureReason(found.chrome, error)));
+chrome.on("exit", (code, signal) => markGone(failureReason(found.chrome, { status: code, signal })));
 
 async function pageSocketUrl(): Promise<string> {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -73,7 +81,7 @@ async function pageSocketUrl(): Promise<string> {
 
 try {
   const ws = new WebSocket(await pageSocketUrl());
-  await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
+  await Promise.race([new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject)), chromeStopped]);
 
   let nextId = 1;
   const pending = new Map<number, (result: Record<string, unknown>) => void>();
@@ -92,11 +100,14 @@ try {
     }
   });
   const send = (method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
-    new Promise((resolve) => {
-      const id = nextId++;
-      pending.set(id, resolve);
-      ws.send(JSON.stringify({ id, method, params }));
-    });
+    Promise.race([
+      new Promise<Record<string, unknown>>((resolve) => {
+        const id = nextId++;
+        pending.set(id, resolve);
+        ws.send(JSON.stringify({ id, method, params }));
+      }),
+      chromeStopped,
+    ]);
 
   await send("Runtime.enable");
   await send("Page.enable");

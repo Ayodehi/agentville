@@ -103,13 +103,22 @@ test("a missing notifier is reported once, with how to install it, and not tried
 });
 
 test("a notifier that runs but fails is reported once by its exit status, never by the notice's text", () => {
-  const desktop = fakeDesktop(Object.assign(new Error(`Command failed: notify-send -- ${secret.title} ${secret.body}`), { code: 1, status: 1 }));
+  // execFile's callback shape: a numeric `code` for the exit status, and no `status`.
+  const desktop = fakeDesktop(Object.assign(new Error(`Command failed: notify-send -- ${secret.title} ${secret.body}`), { code: 1, killed: false, signal: null }));
   desktop.notifier.show(secret);
   desktop.notifier.show(secret);
-  assert.equal(desktop.ran.length, 1, "latched after the first failure");
-  assert.equal(desktop.logged.length, 1);
+  assert.equal(desktop.ran.length, 2, "a failure that is not a missing program does not stop later notices");
+  assert.equal(desktop.logged.length, 1, "but it is only said once");
   assert.ok(desktop.logged[0]!.includes("notify-send exited with status 1"));
   assert.ok(!desktop.logged[0]!.includes("SECRET") && !desktop.logged[0]!.includes("Bram"));
+});
+
+test("a timed out notifier is reported as stopped, and a later notice is still tried", () => {
+  const desktop = fakeDesktop(Object.assign(new Error("Command failed"), { code: null, killed: true, signal: "SIGTERM" }));
+  desktop.notifier.show(secret);
+  desktop.notifier.show(secret);
+  assert.equal(desktop.ran.length, 2);
+  assert.ok(desktop.logged[0]!.includes("notify-send was stopped by SIGTERM"));
 });
 
 test("where no notifier is known nothing is run", () => {

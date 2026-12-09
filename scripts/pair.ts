@@ -41,6 +41,15 @@ function outcome(child: ChildProcess, file: string): Promise<string | null> {
   });
 }
 
+const removePage = (): void => rmSync(PAGE_FILE, { force: true });
+// Ctrl-C or a termination while the page is on show must not leave it, and the key in it, behind.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(signal, () => {
+    removePage();
+    process.exit(130);
+  });
+}
+
 const link = pairingLink(HUB_PORT, loadKey());
 let problem = whyNoBrowser();
 let page: string | null = null;
@@ -49,8 +58,9 @@ if (!problem) {
   if (openerShowsArguments()) {
     // Not in the system's temp folder: a browser installed as a snap sees its own.
     page = PAGE_FILE;
-    rmSync(page, { force: true });
+    removePage();
     writeFileSync(page, forwardingPage(link), { mode: 0o600 });
+    console.log("Opening the village in your browser. This waits a few seconds before it tidies up.");
   }
   // Detached, so the browser outlives this script and Ctrl-C here does not close it.
   const child = spawn(opener.file, [page ?? link], { detached: true, stdio: "ignore" });
@@ -58,13 +68,14 @@ if (!problem) {
   const started = Date.now();
   problem = await outcome(child, opener.file);
   if (page && !problem) await sleep(PAGE_LIFETIME_MS - (Date.now() - started));
-  if (page) rmSync(page, { force: true });
+  if (page) removePage();
 }
 if (!problem) {
   console.log("Opened the village in your default browser. That browser can now answer and approve.");
 } else {
   // Still without printing the key, or telling the user to: it is only for a browser on this machine.
   console.error(`Could not open a browser (${problem}).`);
-  console.error("Run this again from a terminal inside a desktop session on the machine the hub runs on.");
+  console.error("Run this again from a terminal inside a desktop session on the machine the hub runs on,");
+  console.error(`or open http://localhost:${HUB_PORT}/#key=<the key> in a browser there yourself, where <the key> is the contents of ${KEY_FILE}.`);
   process.exit(1);
 }

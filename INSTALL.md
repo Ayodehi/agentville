@@ -201,11 +201,13 @@ Everything above works the same way. The differences:
   on some desktops `xdg-open` runs the browser with the link as an argument,
   where other accounts on the machine could read it from `/proc`. Without a
   display (over SSH, say) pairing refuses: run it from a terminal in a desktop
-  session on the hub's machine. If the page opens in an editor instead of a
+  session on the hub's machine, or open the link by hand with the key from
+  `data/page-key`. The command waits about ten seconds so the browser can read
+  the page before it is removed. If the page opens in an editor instead of a
   browser, the default application for HTML files is wrong: choose a browser
   in your desktop's settings.
 - **`npm run shot`** looks for `google-chrome-stable`, `google-chrome`,
-  `chromium` or `chromium-browser` on your `PATH`, or the path in
+  `chromium` or `chromium-browser` on your `PATH`, or the path or `PATH` name in
   `AGENTVILLE_CHROME`, which must then point at something that can be run.
 - **The hooks** need a POSIX `sh` and `curl`. Install `curl` if it is missing
   (Ubuntu Desktop does not ship it): without it the hooks fail quietly and
@@ -221,7 +223,7 @@ machine other people log in to.
 |---|---|
 | `AGENTVILLE_PORT` | Port for the hub, the hook installer and the hooks (default `4747`). Set it when installing hooks, when starting the hub, and in the environment your Claude Code sessions run in. |
 | `AGENTVILLE_NOTIFY=0` | No desktop notifications. |
-| `AGENTVILLE_CHROME` | Path to Chrome or Chromium for `npm run shot`, if it is not found by itself. A path that cannot be run is an error, not skipped. |
+| `AGENTVILLE_CHROME` | Path (or `PATH` name) of Chrome or Chromium for `npm run shot`, if it is not found by itself. A path that cannot be run is an error, not skipped. |
 | `AGENTVILLE_LOG_EVENTS=1` | Write raw hook events to `data/events.jsonl` for debugging. They contain your prompts and tool input. |
 
 ## Where your data is kept

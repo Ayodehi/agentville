@@ -31,6 +31,12 @@ test("line separators and bidirectional marks are dropped from a notification li
   assert.ok(mac.includes('"run ls      · Work"') && mac.includes('"Bram needs you"'));
 });
 
+test("direction marks and zero-width characters are dropped from a notification too", () => {
+  const sneaky = { title: "Bram\u200eneeds\u200byou", body: "run\u200f ls\u061c\ufeff\u2060 · Work" };
+  const linux = notificationCommand(sneaky, "linux")!.args;
+  assert.deepEqual(linux.slice(-2), ["Bram needs you", "run  ls    · Work"]);
+});
+
 test("a notification's title and body are cut to the same lengths on every platform", () => {
   const long = { title: "t".repeat(300), body: "b".repeat(300) };
   const linux = notificationCommand(long, "linux")!.args;
@@ -86,6 +92,11 @@ test("AGENTVILLE_CHROME is resolved and checked, and a bad value is reported rat
   const wrong = findChrome("linux", { ...path, AGENTVILLE_CHROME: "/opt/chrome" }, canRun);
   assert.ok("problem" in wrong && wrong.problem.includes("AGENTVILLE_CHROME is set to /opt/chrome"));
   assert.deepEqual(findChrome("linux", path, canRun), { chrome: "/usr/bin/chromium" });
+  // A bare name is looked up on the PATH, not taken relative to the working directory.
+  const beta = new Set(["/usr/bin/google-chrome-beta"]);
+  assert.deepEqual(findChrome("linux", { ...path, AGENTVILLE_CHROME: "google-chrome-beta" }, (p) => beta.has(p)), { chrome: "/usr/bin/google-chrome-beta" });
+  const nope = findChrome("linux", { ...path, AGENTVILLE_CHROME: "google-chrome-beta" }, canRun);
+  assert.ok("problem" in nope && nope.problem.includes("AGENTVILLE_CHROME is set to google-chrome-beta"));
   assert.deepEqual(findChrome("darwin", {}, canRun), { problem: "Could not find Google Chrome or Chromium. Install one, or set AGENTVILLE_CHROME to its path." });
   assert.deepEqual(findChrome("darwin", {}, () => true), { chrome: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
 });
@@ -108,4 +119,7 @@ test("a failed opener is described without its arguments, which can hold the pai
   assert.ok(String((failed as Error).message).includes(key), "node's own message carries the arguments");
   assert.equal(failureReason("xdg-open", failed), "xdg-open exited with status 3");
   assert.equal(failureReason("xdg-open", {}), "xdg-open could not be run");
+  // execFile's callback: the exit status is a numeric `code`, with no `status`.
+  assert.equal(failureReason("notify-send", Object.assign(new Error("Command failed"), { code: 1 })), "notify-send exited with status 1");
+  assert.equal(failureReason("notify-send", Object.assign(new Error("timed out"), { code: null, killed: true, signal: "SIGTERM" })), "notify-send was stopped by SIGTERM");
 });
