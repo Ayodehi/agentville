@@ -1,0 +1,7 @@
+Re-render this exact pixel art village map at the same high resolution with the same sharp, clean hand-placed pixels, changed only to show it in spring. Keep the composition identical: all eleven buildings with the same designs and roof colours, every road and path, the glowing blue rune channels, the crystal wellspring in the round plaza, the stone archway, the two garden benches, the pond with its jetty, the mine entrance, the three empty stone-edged building plots along the bottom, the sea with its pier and moored boat, and every tree stay exactly where they are and the same size, with every door in the same position.
+
+The season: early spring. The grass is a fresh, lighter green scattered thickly with small wildflowers, tulips and daffodils. Many of the broadleaf trees are in blossom, in pale pink and white, the rest in bright new leaf; the pine trees stay dark green. The pink blossom tree at the top stays pink and in full flower. The flower beds by the buildings and benches are in full bloom. The pond has fresh lily pads.
+
+No smoke or steam anywhere, leaving clean chimney tops. Keep the roads completely clear of objects, with the dirt paving and the glowing blue rune channels fully visible. The three building plots stay completely empty.
+
+Style: top-down 16-bit era fantasy RPG pixel art, three-quarter overhead view, limited warm saturated palette, soft dithering, dark one-pixel outlines, light from the upper left. No text, no labels, no people, no user interface, no border.

@@ -9,13 +9,17 @@ import { BUILDINGS, PLAZA, POND } from "./villageData.ts";
 
 export type Channel = "master" | "music" | "ambience" | "effects";
 export type Settings = Record<Channel, number> & { on: boolean };
-export type EffectId = "arrive" | "summon" | "report" | "finish" | "error" | "bell" | "select" | "send" | "letter" | "warp" | "emerge";
+export type EffectId = "arrive" | "summon" | "report" | "finish" | "error" | "bell" | "select" | "send" | "letter" | "warp" | "emerge" | "honour" | "chirp" | "chime" | "splash" | "shipbell" | "clang" | "rustle" | "flutter" | "thunk" | "bubble" | "twinkle" | "thunder";
 
 interface ManifestSound {
   id: string;
   kind: "loop" | "effect" | "music";
   seconds: number;
   place?: string;
+  /** A loop heard only in some weather: "rain" or "wind". */
+  weather?: string;
+  /** A loop heard only by "day" or only by "night". */
+  time?: string;
 }
 
 const SOUNDS = "/village/sounds";
@@ -26,7 +30,7 @@ const CROSSFADE_S = 0.7;
 const MUSIC_GAP_MS = 25_000;
 const MUSIC_FIRST_MS = 3_000;
 /** The least time between two of the same effect. */
-const EFFECT_GAP_MS: Record<EffectId, number> = { arrive: 1500, summon: 700, report: 700, finish: 2500, error: 2500, bell: 3000, select: 60, send: 400, letter: 400, warp: 300, emerge: 300 };
+const EFFECT_GAP_MS: Record<EffectId, number> = { arrive: 1500, summon: 700, report: 700, finish: 2500, error: 2500, bell: 3000, select: 60, send: 400, letter: 400, warp: 300, emerge: 300, honour: 4000, chirp: 600, chime: 900, splash: 900, shipbell: 1500, clang: 900, rustle: 900, flutter: 900, thunk: 600, bubble: 900, twinkle: 900, thunder: 4000 };
 
 /** Where each placed loop is heard from. The crystal hum comes from the tower and the wellspring. */
 function sourcesOf(place: string): Array<{ x: number; y: number }> {
@@ -52,6 +56,10 @@ export class Soundscape {
   private analyser?: AnalyserNode;
   private buffers = new Map<string, AudioBuffer>();
   private places: Array<{ gain: GainNode; sources: Array<{ x: number; y: number }> }> = [];
+  private skies: Array<{ gain: GainNode; weather: string }> = [];
+  private weather: string | null = null;
+  private hours: Array<{ gain: GainNode; time: string }> = [];
+  private darkness = 0;
   private music: string[] = [];
   private musicTimer?: number;
   private musicPlaying?: AudioBufferSourceNode;
@@ -103,6 +111,21 @@ export class Soundscape {
     source.buffer = buffer;
     source.connect(gain);
     source.start();
+  }
+
+  /** The weather over the village: rain is heard in rain and storms, wind in snow. */
+  setWeather(weather: string | null): void {
+    this.weather = weather;
+    if (!this.context) return;
+    const heard = weather === "rain" || weather === "storm" ? "rain" : weather === "snow" ? "wind" : null;
+    for (const sky of this.skies) sky.gain.gain.setTargetAtTime(sky.weather === heard ? (weather === "storm" ? 1 : 0.7) : 0, this.context.currentTime, 2);
+  }
+
+  /** How dark it is, 0 to 1: the day's loops fade out as the night's fade in. */
+  setNight(darkness: number): void {
+    this.darkness = darkness;
+    if (!this.context) return;
+    for (const hour of this.hours) hour.gain.gain.setTargetAtTime(hour.time === "night" ? darkness : 1 - darkness, this.context.currentTime, 2);
   }
 
   /** Call often with how many agents are waiting on the user; rings the bell when due. */
@@ -196,9 +219,19 @@ export class Soundscape {
         gain.gain.value = 0;
         this.places.push({ gain, sources: sourcesOf(sound.place) });
       }
+      if (sound.weather) {
+        gain.gain.value = 0;
+        this.skies.push({ gain, weather: sound.weather });
+      }
+      if (sound.time) {
+        gain.gain.value = 0;
+        this.hours.push({ gain, time: sound.time });
+      }
       this.loop(buffer, gain, context.currentTime + 0.1);
     }
     if (this.view) this.listen(this.view);
+    this.setWeather(this.weather);
+    this.setNight(this.darkness);
     if (this.music.length > 0) this.musicTimer = window.setTimeout(() => this.playMusic(), MUSIC_FIRST_MS);
   }
 

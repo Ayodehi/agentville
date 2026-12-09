@@ -1,3 +1,4 @@
+import type { VisitView } from "./chronicle.ts";
 import type { Activity } from "./activity.ts";
 import type { BackgroundTask } from "./background.ts";
 
@@ -67,6 +68,8 @@ export interface Agent {
 
 /** Facts read from an agent's transcript on request, for its status window. Null when unknown. */
 export interface AgentDetails {
+  /** For a session: its tally in the Chronicle for this visit, and titles earned. */
+  visit?: VisitView;
   model: string | null;
   /** Tokens in the context of its latest reply. */
   contextTokens: number | null;
@@ -139,7 +142,9 @@ export type FeedKind =
   | "finish"
   | "attention"
   | "said"
-  | "mail";
+  | "mail"
+  /** Something earned in the Chronicle: an achievement, a level, a title. */
+  | "honour";
 
 export interface FeedItem {
   id: number;

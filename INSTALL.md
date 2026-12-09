@@ -185,6 +185,9 @@ Open **Settings** in the village's header.
   watch (looks into new issues by himself and runs the upkeep checks a few
   times a day) or acts only when spoken to. "Run the upkeep checks now" is
   here too. Sessions started after he is switched on can report to him.
+- **Lorekeeper** tab: switch him on, choose his model, and say whether he
+  writes a short entry on each day once it is over. The Chronicle itself
+  (header, or `C`) needs none of this: the hub counts with or without him.
 - **Village** tab: the village record, and project names.
 
 Changes apply at once and are saved in the environment's own config directory,
@@ -253,6 +256,8 @@ Everything stays on your machine.
 | The Mayor's notes and conversation | `<config dir>/agentville/mayor/` |
 | The Mayor's briefing, tasks, and notes waiting for you | `<config dir>/agentville/mayor-kept/` (a folder he cannot read) |
 | The Messenger's confirmed identity and contacts | `<config dir>/agentville/messenger/` |
+| The Chronicle: totals, days, projects, achievements | `<config dir>/agentville/stats.json` |
+| The Lorekeeper's conversation and daily entries | `<config dir>/agentville/lorekeeper/` |
 | The Tinkerer's conversation | `<config dir>/agentville/tinker/` |
 | The Tinkerer's issue list and what the upkeep checks remember | `<config dir>/agentville/tinker-kept/` |
 

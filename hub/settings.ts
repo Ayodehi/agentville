@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { parseMessenger, type MessengerConfig } from "./messenger.ts";
 import { parseMayor, type MayorConfig } from "./residents.ts";
 import { parseTinker, type TinkerConfig } from "./tinker.ts";
+import { parseLorekeeper, type LorekeeperConfig } from "./lorekeeper.ts";
 
 export interface Effective {
   /** Whether the village record (journal) is kept. */
@@ -17,6 +18,7 @@ export interface Effective {
   mayor: MayorConfig;
   messenger: MessengerConfig;
   tinker: TinkerConfig;
+  lorekeeper: LorekeeperConfig;
 }
 
 export interface Overrides {
@@ -24,6 +26,7 @@ export interface Overrides {
   mayor?: Record<string, unknown>;
   messenger?: { enabled?: boolean; model?: string; connections?: { slack?: { enabled?: boolean; others?: boolean }; teams?: { enabled?: boolean } } };
   tinker?: Record<string, unknown>;
+  lorekeeper?: Record<string, unknown>;
 }
 
 export const settingsFile = (configDir: string): string => join(configDir, "agentville", "settings.json");
@@ -54,6 +57,9 @@ export function cleanOverrides(raw: unknown): Overrides {
     } else if (key === "tinker") {
       parseTinker(value, "settings");
       out.tinker = { ...(value as Record<string, unknown>) };
+    } else if (key === "lorekeeper") {
+      parseLorekeeper(value, "settings");
+      out.lorekeeper = { ...(value as Record<string, unknown>) };
     } else {
       throw new Error(`there is no setting called "${key}"`);
     }
@@ -69,6 +75,7 @@ export function mergeSettings(base: Effective, overrides: Overrides, environment
     mayor: parseMayor({ ...base.mayor, ...overrides.mayor }, environmentId),
     messenger: parseMessenger({ ...base.messenger, ...overrides.messenger, connections }, environmentId),
     tinker: parseTinker({ ...base.tinker, ...overrides.tinker }, environmentId),
+    lorekeeper: parseLorekeeper({ ...base.lorekeeper, ...overrides.lorekeeper }, environmentId),
   };
 }
 

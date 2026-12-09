@@ -40,6 +40,10 @@ import { describeSchedule, nextRun } from "./tasks.ts";
 import { backgroundLine, isWatching, liveBackground } from "../shared/background.ts";
 import { restoreState, saveState, withoutTime } from "./stateFile.ts";
 import { EnvironmentSettings, settingsFile } from "./settings.ts";
+import { StatsStore, statsFile } from "./statsStore.ts";
+import { factsOf } from "./statsFacts.ts";
+import { chronicleView, visitView } from "../shared/chronicle.ts";
+import type { Fact, Honour } from "../shared/stats.ts";
 import { standingFile, standingIn } from "./standing.ts";
 import { DISCOVERY_PROMPT, discoveryArgs, discoveryGate, ToolLists, toolsFile } from "./discovery.ts";
 import { isMessengerName, Messenger, MESSENGER_NAME, messengerDir } from "./messenger.ts";
@@ -49,6 +53,10 @@ import { reporterLabel } from "./issues.ts";
 import { Managing, NUDGE, WHY } from "./manager.ts";
 import { handleTinkerMcp, type TinkerToolHost } from "./residentTools.ts";
 import { parseTinker, Tinker, TINKER_NAME, tinkerDir } from "./tinker.ts";
+import { achievementsText, daysText, Lorekeeper, lorekeeperDir, parseLorekeeper, recordsText, totalsText } from "./lorekeeper.ts";
+import { handleLorekeeperMcp, type LorekeeperToolHost } from "./residentTools.ts";
+import { dayKey } from "../shared/stats.ts";
+import { isEgg } from "../shared/eggs.ts";
 import { clip } from "../shared/describe.ts";
 import { connectorFindings, hookFindings, listConnectors, signInFindings, type ConnectorState } from "./upkeep.ts";
 import { signInWarnings } from "./residents.ts";
@@ -77,7 +85,7 @@ const askWaiters = new Map<string, { res: ServerResponse; timer: NodeJS.Timeout 
 const pageKey = loadKey();
 type Environment = (typeof environments)[number];
 /** What is in force for each environment: agentville.local.json with the Settings panel's changes laid over it. */
-const settings = new Map(environments.map((environment) => [environment.id, new EnvironmentSettings(settingsFile(stateDirOf(environment)), { log: environment.log, mayor: environment.mayor, messenger: environment.messenger, tinker: environment.tinker ?? parseTinker(undefined, environment.id) }, environment.id)]));
+const settings = new Map(environments.map((environment) => [environment.id, new EnvironmentSettings(settingsFile(stateDirOf(environment)), { log: environment.log, mayor: environment.mayor, messenger: environment.messenger, tinker: environment.tinker ?? parseTinker(undefined, environment.id), lorekeeper: environment.lorekeeper ?? parseLorekeeper(undefined, environment.id) }, environment.id)]));
 const inForce = (environmentId: string) => settings.get(environmentId)!.current;
 /** The connector tools each environment has been found to have. */
 const toolLists = new Map(environments.map((environment) => [environment.id, new ToolLists(toolsFile(stateDirOf(environment)))]));
@@ -131,7 +139,7 @@ const withEnvironments = (): Omit<SnapshotMessage, "type"> => ({
   // An engine environment shown in another's village has no button of its own.
   environments: environments.filter((environment) => environment.village === undefined).map(({ id, name, configDir }) => ({ id, name, folder: shownFolder(configDir) })),
   ...snapshot(state),
-  agents: [...snapshot(state).agents, ...[...mayors.values(), ...messengers.values(), ...tinkers.values()].map((resident) => ({ ...resident.agent }))],
+  agents: [...snapshot(state).agents, ...[...mayors.values(), ...messengers.values(), ...tinkers.values(), ...lorekeepers.values()].map((resident) => ({ ...resident.agent }))],
   mail: mailroom.all(),
   asks: asks.list(Date.now()),
 });
@@ -238,6 +246,53 @@ function considerNaming(agent: Agent): void {
 
 const journals = new Map(environments.map((environment) => [environment.id, new Journal(journalDir(stateDirOf(environment)))]));
 const waits = new WaitWatch();
+
+// --- The Chronicle: what the village has done, counted -----------------------
+
+/** One book per village. An engine environment shown in another's village is counted in that one. */
+const chronicles = new Map(environments.filter((environment) => environment.village === undefined).map((environment) => [environment.id, new StatsStore(statsFile(stateDirOf(environment)), Date.now())]));
+for (const [id, book] of chronicles) {
+  // A new book starts with what the village record remembers of the days before it.
+  if (!book.began) continue;
+  try {
+    const counted = book.backfill(journals.get(id)?.read({ limit: Number.MAX_SAFE_INTEGER }) ?? []);
+    if (counted > 0) console.log(`${id}: began the Chronicle with ${counted} entries from the village record`);
+  } catch (error) {
+    console.error(`${id}: the village record could not be read into the Chronicle:`, (error as Error).message);
+  }
+}
+
+/** Who an honour with no villager of its own is shown over: the village's keeper of records, or failing him the Mayor. */
+function herald(environmentId: string): string | undefined {
+  return (lorekeepers.get(environmentId) ?? mayors.get(environmentId))?.agent.id;
+}
+
+const HONOUR_WORD: Record<Honour["kind"], string> = { achievement: "Achievement", level: "Level", building: "Building", title: "Title", work: "Built" };
+
+/** Add facts to a village's book, and announce in the village whatever they earned. */
+function count(environmentId: string | undefined, facts: Fact[], now: number): void {
+  const book = environmentId ? chronicles.get(environmentId) : undefined;
+  if (!book) return;
+  for (const fact of facts) {
+    for (const honour of book.count(fact, now)) {
+      const earner = honour.sessionId && state.agents.has(honour.sessionId) ? honour.sessionId : herald(environmentId!);
+      if (earner) broadcast(note(state, earner, "honour", `${HONOUR_WORD[honour.kind]}: ${honour.title}. ${honour.detail}`, now));
+    }
+  }
+}
+
+/** The folder a session's work is filed under in the Chronicle. */
+const folderOf = (sessionId: string): string | undefined => state.agents.get(sessionId)?.cwd || undefined;
+
+/** Count something about one villager's session. */
+function countFor(agentId: string, kind: "wait" | "answered-here" | "mail" | "tokens", now: number, figure = 0): void {
+  const agent = state.agents.get(agentId) ?? known.get(agentId);
+  if (!agent || agent.kind === "resident") return;
+  const project = folderOf(agent.sessionId);
+  if (!project) return;
+  const from = { sessionId: agent.sessionId, project };
+  count(agent.environment, [kind === "wait" ? { kind, ...from, seconds: figure } : kind === "tokens" ? { kind, ...from, total: figure } : { kind, ...from }], now);
+}
 /** What each agent last asked the user for ("Needs permission: ..."), for the notification. */
 const asked = new Map<string, string>();
 /** Enough about each agent to write its last journal lines after it has left. */
@@ -278,6 +333,7 @@ function chronicle(message: HubMessage, now: number): void {
       setTimeout(() => {
         void detailsFor(id).then((found) => {
           if (found?.lastMessage) record(id, "reply", found.lastMessage, Date.now());
+          if (found && found.outputTokens > 0) countFor(id, "tokens", Date.now(), found.outputTokens);
           if (found?.lastMessage) void manageStop(id, found.lastMessage, found.lastPrompt).catch((error) => console.error("managing:", (error as Error).message));
         });
       }, 1500);
@@ -288,6 +344,7 @@ function chronicle(message: HubMessage, now: number): void {
     const change = waits.observe(message.agent, now);
     if (change?.type === "started") record(message.agent.id, "wait", message.agent.currentAction?.text ?? "Waiting for the user", now);
     if (change?.type === "ended") record(message.agent.id, "resume", "The wait ended", now, change.seconds);
+    if (change?.type === "ended") countFor(message.agent.id, "wait", now, change.seconds);
   } else if (message.type === "agent-remove") {
     const change = waits.forget(message.id, now);
     if (change) record(message.id, "resume", "Left while waiting", now, change.seconds);
@@ -316,9 +373,11 @@ setInterval(() => {
 /** Each run of the hub serves the residents' tools at a new address, known only to the sessions it starts. */
 const residentSecret = randomUUID();
 const mayors = new Map<string, Mayor>();
-const mayorDirs = environments.filter(isClaude).flatMap((environment) => [join(environment.configDir, "agentville", "mayor"), messengerDir(environment.configDir), tinkerDir(environment.configDir)]);
+const mayorDirs = environments.filter(isClaude).flatMap((environment) => [join(environment.configDir, "agentville", "mayor"), messengerDir(environment.configDir), tinkerDir(environment.configDir), lorekeeperDir(environment.configDir)]);
 const messengers = new Map<string, Messenger>();
 const tinkers = new Map<string, Tinker>();
+const lorekeepers = new Map<string, Lorekeeper>();
+const lorekeeperToolHosts = new Map<string, LorekeeperToolHost>();
 const repoRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 
 const clock = (ts: number): string => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -446,6 +505,40 @@ function residentTools(mayor: Mayor, environment: (typeof environments)[number])
       mayor.visit(found.agent.id);
       const problem = post(mayor.agent.id, found.agent.id, text, Date.now());
       return problem ? `Not delivered: ${problem}` : `Left for ${labelOf(found.agent)}; they will read it at their next step.`;
+    },
+  };
+}
+
+/** The Chronicle of one village as it is shown, to the page and to the Lorekeeper alike. */
+function chronicleOf(environmentId: string) {
+  const book = chronicles.get(environmentId);
+  if (!book) return null;
+  const names = projects.get(environmentId);
+  return chronicleView(book.stats, Date.now(), (folder) => names?.nameFor(folder).name ?? folder);
+}
+
+/** What the Lorekeeper's tools do: read the Chronicle and the village. Nothing here changes anything. */
+function lorekeeperTools(environment: (typeof environments)[number]): LorekeeperToolHost {
+  const { villageState, journalRead } = lookingTools(environment, () => {});
+  const none = "This village has no Chronicle.";
+  return {
+    villageState,
+    journalRead,
+    chronicleTotals: (project) => {
+      const view = chronicleOf(environment.id);
+      return view ? totalsText(view, project) : none;
+    },
+    chronicleDays: (days) => {
+      const book = chronicles.get(environment.id);
+      return book ? daysText(book.stats, days, dayKey(Date.now())) : none;
+    },
+    chronicleRecords: () => {
+      const view = chronicleOf(environment.id);
+      return view ? recordsText(view) : none;
+    },
+    chronicleAchievements: () => {
+      const view = chronicleOf(environment.id);
+      return view ? achievementsText(view) : none;
     },
   };
 }
@@ -614,6 +707,26 @@ function syncResidents(environment: Environment, announce: boolean): void {
     tinkerToolHosts.delete(environment.id);
     broadcast([{ type: "agent-remove", id: tinker.agent.id }]);
   }
+  const lorekeeper = lorekeepers.get(environment.id);
+  if (wanted.lorekeeper.enabled && !lorekeeper && chronicles.has(environment.id)) {
+    const arrived = new Lorekeeper({
+      environment,
+      get config() {
+        return inForce(environment.id).lorekeeper;
+      },
+      toolsUrl: residentUrl(environment, "/lorekeeper"),
+      changed: (agent) => {
+        if (lorekeepers.get(environment.id)?.agent.id === agent.id) broadcast([{ type: "agent-upsert", agent }]);
+      },
+    });
+    lorekeepers.set(environment.id, arrived);
+    lorekeeperToolHosts.set(environment.id, lorekeeperTools(environment));
+    if (announce) broadcast([{ type: "agent-upsert", agent: arrived.agent }]);
+  } else if (!wanted.lorekeeper.enabled && lorekeeper) {
+    lorekeepers.delete(environment.id);
+    lorekeeperToolHosts.delete(environment.id);
+    broadcast([{ type: "agent-remove", id: lorekeeper.agent.id }]);
+  }
 }
 // The upkeep checks are repeated a few times a day wherever a Tinkerer is keeping watch.
 setInterval(() => {
@@ -674,6 +787,7 @@ function settingsView(environment: Environment): unknown {
     tasks: taskViews(mayors.get(environment.id)),
     messenger: { ...current.messenger, slackSelf: messengers.get(environment.id)?.slackSelf?.name ?? null },
     tinker: current.tinker,
+    lorekeeper: current.lorekeeper,
     tools: {
       at,
       total,
@@ -815,6 +929,18 @@ async function detailsFor(id: string): Promise<AgentDetails | null> {
       outbox: messenger.drafts().map((draft) => ({ id: draft.id, service: draft.to.service, kind: draft.to.kind, toName: draft.to.name, toId: draft.to.id, found: draft.found, isNew: draft.isNew, text: draft.text, state: draft.state, note: draft.note })),
     };
   }
+  const lorekeeper = [...lorekeepers.values()].find((candidate) => candidate.agent.id === id);
+  if (lorekeeper) {
+    return {
+      model: inForce(lorekeeper.agent.environment).lorekeeper.model,
+      contextTokens: null,
+      outputTokens: 0,
+      lastMessage: lorekeeper.unanswered > 0 ? null : (lorekeeper.lastReply?.text ?? null),
+      lastMessageAt: lorekeeper.lastReply?.at ?? null,
+      lastPrompt: lorekeeper.lastAsked,
+      usage: lorekeeper.usage(),
+    };
+  }
   const tinker = [...tinkers.values()].find((candidate) => candidate.agent.id === id);
   if (tinker) {
     return {
@@ -851,7 +977,10 @@ async function detailsFor(id: string): Promise<AgentDetails | null> {
   const reported = engineDetails(engineLedger, id);
   if (reported) return reported;
   const path = await transcriptOf(id);
-  const found = path ? await readDetails(path) : null;
+  const read = path ? await readDetails(path) : null;
+  const visitor = state.agents.get(id);
+  const visit = visitor?.kind === "main" ? visitView(chronicles.get(visitor.environment)?.stats.visits[visitor.sessionId]) : undefined;
+  const found = read && visit ? { ...read, visit } : read;
   // Whether the Mayor is managing this villager, or may be asked to.
   const agent = state.agents.get(id);
   if (found && agent && agent.kind === "main" && mayors.has(agent.environment) && inForce(agent.environment).mayor.manage) {
@@ -944,7 +1073,7 @@ async function transcriptOf(id: string): Promise<string | null> {
 
 /** What has been said between the user and an agent, oldest first. A permanent resident keeps only its latest exchange. */
 async function conversationFor(id: string): Promise<Turn[] | null> {
-  const resident = [...mayors.values(), ...messengers.values(), ...tinkers.values()].find((candidate) => candidate.agent.id === id);
+  const resident = [...mayors.values(), ...messengers.values(), ...tinkers.values(), ...lorekeepers.values()].find((candidate) => candidate.agent.id === id);
   if (resident) {
     return [
       ...(resident.lastAsked ? [{ who: "user" as const, ts: null, text: resident.lastAsked }] : []),
@@ -1013,6 +1142,7 @@ async function handleHookEvent(event: HookEvent): Promise<HookReply> {
   }
 
   broadcast(applyEvent(state, event, now, meta));
+  countHook(event, now);
 
   if (isNewSubagent && !meta) {
     for (const delay of META_RETRY_MS) {
@@ -1068,6 +1198,7 @@ function post(senderId: string | null, recipientId: string | undefined, text: st
   if (!result.ok) return result.error;
   broadcast([{ type: "mail", mail: result.mail }]);
   if (sender) broadcast(note(state, sender.id, "mail", `Sent mail to ${result.mail.toName}`, now));
+  if (sender) countFor(sender.id, "mail", now);
   tryWake(result.mail.to);
   return null;
 }
@@ -1218,7 +1349,7 @@ function receiveMessage(req: IncomingMessage, res: ServerResponse, agentId: stri
     let problem: string | null;
     try {
       const text = (JSON.parse(body) as { text?: unknown }).text;
-      const mayor = [...mayors.values(), ...messengers.values(), ...tinkers.values()].find((candidate) => candidate.agent.id === agentId);
+      const mayor = [...mayors.values(), ...messengers.values(), ...tinkers.values(), ...lorekeepers.values()].find((candidate) => candidate.agent.id === agentId);
       problem = typeof text !== "string" ? "The message is empty." : mayor ? mayor.speak(text) : post(null, agentId, text, Date.now());
     } catch {
       problem = "The message could not be read.";
@@ -1285,11 +1416,34 @@ const quietFor = (villageId: string): number => {
   return own.length === 0 ? 0 : Math.max(...own.map((environment) => (environment.quietMinutes ?? 360) * 60_000));
 };
 
+/** Count what a hook event amounts to in its village's Chronicle. */
+function countHook(event: HookEvent, now: number): void {
+  const project = folderOf(event.session_id) ?? (typeof event.cwd === "string" && event.cwd ? event.cwd : undefined);
+  const environmentId = state.sessionEnvironment.get(event.session_id);
+  if (event.hook_event_name === "SessionEnd") {
+    // What it wrote in its last turn is read before its visit is closed: a session
+    // that exits as its turn ends is gone before the usual look a moment later.
+    const visit = environmentId ? chronicles.get(environmentId)?.stats.visits[event.session_id] : undefined;
+    const path = sessionTranscripts.get(event.session_id);
+    const close = (): void => count(environmentId, [{ kind: "session-end", sessionId: event.session_id }], Date.now());
+    if (!visit || !path) return close();
+    void readDetails(path)
+      .then((found) => {
+        if (found && found.outputTokens > 0) count(environmentId, [{ kind: "tokens", sessionId: event.session_id, project: visit.project, total: found.outputTokens }], Date.now());
+      })
+      .catch(() => {})
+      .then(close);
+    return;
+  }
+  if (!project) return;
+  count(environmentId, factsOf(event, project, now), now);
+}
+
 function ingestEngineEvents(environment: Environment, events: EngineEvent[]): void {
   const context = { engine: environment.engine!, environment: environment.village ?? environment.id };
   for (const event of events) {
     try {
-      broadcast(applyEngineEvent(state, engineLedger, context, event, Date.now()));
+      broadcast(applyEngineEvent(state, engineLedger, context, event, Date.now(), countHook));
     } catch (error) {
       console.error(`${environment.id}: an event could not be applied:`, (error as Error).message);
     }
@@ -1433,8 +1587,10 @@ function receiveAnswer(req: IncomingMessage, res: ServerResponse, id: string): v
       closeAsk(id);
       return say(410, "That is no longer being asked. It may have been answered in the terminal.");
     }
+    const asker = asks.list(Date.now()).find((ask) => ask.id === id)?.agentId;
     const result = asks.answer(id, reply);
     if ("problem" in result) return say(400, result.problem);
+    if (asker) countFor(asker, "answered-here", Date.now());
     askWaiters.delete(id);
     clearTimeout(waiter.timer);
     waiter.res.writeHead(200, { "content-type": "application/json" }).end(result.output);
@@ -1640,7 +1796,7 @@ function route(req: IncomingMessage, res: ServerResponse): void {
   }
   const message = path?.match(/^\/agents\/([^/]+)\/messages$/);
   if (message && req.method === "POST") return receiveMessage(req, res, decodeURIComponent(message[1]!));
-  const residentMcp = path?.match(/^\/mcp-resident\/([a-z0-9-]+)\/([a-f0-9-]+)(\/gate|\/task-gate|\/heard|\/task-heard|\/tinker|\/messenger|\/messenger-gate|\/messenger-heard|\/discover-gate|\/discovered)?$/);
+  const residentMcp = path?.match(/^\/mcp-resident\/([a-z0-9-]+)\/([a-f0-9-]+)(\/gate|\/task-gate|\/heard|\/task-heard|\/tinker|\/lorekeeper|\/messenger|\/messenger-gate|\/messenger-heard|\/discover-gate|\/discovered)?$/);
   if (residentMcp) {
     if (residentMcp[3]?.startsWith("/discover")) {
       // The tool-finding session: its gate lets tool search through and nothing else, and its searches' results are kept.
@@ -1660,6 +1816,15 @@ function route(req: IncomingMessage, res: ServerResponse): void {
         }
         if (residentMcp[3] === "/discovered" && call.tool_name === "ToolSearch") lists.report(call.tool_response);
         res.writeHead(200, { "content-type": "application/json" }).end(residentMcp[3] === "/discover-gate" ? discoveryGate(String(call.tool_name ?? "")) : "{}");
+      });
+      return;
+    }
+    if (residentMcp[3] === "/lorekeeper") {
+      const host = lorekeeperToolHosts.get(residentMcp[1]!);
+      if (req.headers.origin !== undefined || residentMcp[2] !== residentSecret || !host) return deny(res);
+      void handleLorekeeperMcp(req, res, host).catch((err) => {
+        console.error("lorekeeper mcp request failed:", err);
+        if (!res.headersSent) res.writeHead(500).end();
       });
       return;
     }
@@ -1760,6 +1925,20 @@ function route(req: IncomingMessage, res: ServerResponse): void {
       if (!res.headersSent) res.writeHead(500).end();
     });
     return;
+  }
+  // Something hidden in the village was clicked on: POST /environments/<id>/found/<egg>. Counted once each.
+  const finding = path?.match(/^\/environments\/([a-z0-9-]+)\/found\/([a-z-]{1,32})$/);
+  if (finding && req.method === "POST") {
+    if (!sameOrigin(req) || !chronicles.has(finding[1]!) || !isEgg(finding[2]!)) return deny(res);
+    count(finding[1]!, [{ kind: "found", id: finding[2]! }], Date.now());
+    return void res.writeHead(204).end();
+  }
+  const reading = path?.match(/^\/environments\/([a-z0-9-]+)\/stats$/);
+  if (reading && req.method === "GET") {
+    const view = chronicleOf(reading[1]!);
+    if (!view) return void res.writeHead(404).end();
+    const entry = lorekeepers.get(reading[1]!)?.latestEntry();
+    return void res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(entry ? { ...view, entry: { day: entry.day, text: entry.text } } : view));
   }
   const configuring = path?.match(/^\/environments\/([a-z0-9-]+)\/settings$/);
   if (configuring) {
@@ -1866,13 +2045,36 @@ let registered = new Set<string>();
 const endedSessions = new Map<string, number>();
 const ENDED_MEMORY_MS = 10 * 60 * 1000;
 
+/** Issues each Tinkerer had resolved when last looked at, so newly resolved ones can be counted. */
+const mendedSeen = new Map<string, number>();
+
+/** What is counted by looking, not by being told: how full the village is, and issues resolved. */
+function countUpkeep(now: number): void {
+  for (const id of chronicles.keys()) {
+    const here = [...state.agents.values()].filter((agent) => agent.environment === id && agent.status !== "done").length;
+    if (here > chronicles.get(id)!.stats.records.crowd) count(id, [{ kind: "crowd", count: here }], now);
+    // A session that left without saying so (its terminal was closed) has ended its visit all the same.
+    const gone = Object.keys(chronicles.get(id)!.stats.visits).filter((sessionId) => !state.agents.has(sessionId));
+    if (gone.length > 0) count(id, gone.map((sessionId) => ({ kind: "session-end" as const, sessionId })), now);
+    // Yesterday's entry, where the Lorekeeper is asked to write one.
+    const yesterday = dayKey(now - 86_400_000);
+    lorekeepers.get(id)?.writeDay(yesterday, chronicles.get(id)!.stats.days[yesterday]);
+    const tinker = tinkers.get(id);
+    if (!tinker) continue;
+    const resolved = tinker.issues.list(now).filter((issue) => issue.status === "resolved").length;
+    const before = mendedSeen.get(id);
+    mendedSeen.set(id, resolved);
+    if (before !== undefined && resolved > before) count(id, Array.from({ length: resolved - before }, () => ({ kind: "mended" as const })), now);
+  }
+}
+
 function pollRegistry(): void {
   const now = Date.now();
   for (const [sessionId, endedAt] of endedSessions) {
     if (now - endedAt > ENDED_MEMORY_MS) endedSessions.delete(sessionId);
   }
   // A resident's own headless sessions are not villagers.
-  const live = readLiveSessions(environments.filter(isClaude)).filter((session) => !endedSessions.has(session.sessionId) && !mayorDirs.some((dir) => session.cwd === dir || /\/agentville\/(mayor|messenger|tinker)$/.test(session.cwd)));
+  const live = readLiveSessions(environments.filter(isClaude)).filter((session) => !endedSessions.has(session.sessionId) && !mayorDirs.some((dir) => session.cwd === dir || /\/agentville\/(mayor|messenger|tinker|lorekeeper)$/.test(session.cwd)));
   const liveIds = new Set(live.map((session) => session.sessionId));
   // A session that was in the registry and has now left it has exited.
   for (const sessionId of registered) {
@@ -1883,8 +2085,10 @@ function pollRegistry(): void {
   broadcast(reconcileSessions(state, live, now, UNREGISTERED_STALE_MS));
   broadcast(sweep(state, now));
   broadcast(sweepEngineSessions(state, engineLedger, now, quietFor));
+  countUpkeep(now);
   saveNames();
   saveVillage();
+  for (const book of chronicles.values()) book.save(now);
   // The registry can be what notices a session has gone idle.
   for (const sessionId of waiters.keys()) tryWake(sessionId);
 }
@@ -1912,6 +2116,7 @@ if (restoredAgents.length > 0) {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     saveVillage();
+    for (const book of chronicles.values()) book.save(Date.now());
     process.exit(0);
   });
 }
