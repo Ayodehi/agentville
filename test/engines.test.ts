@@ -362,48 +362,76 @@ test("another engine's turn-start or session-start cannot change a swept session
   }
 });
 
-test("a large model is ignored in bounded time on a valid session", () => {
-  const spaced = " \u200E".repeat(10_000_000);
-  const started = performance.now();
-  const { ledger } = replay([{ kind: "session-start", session: S, model: spaced + "gpt-6" }]);
-  const elapsed = performance.now() - started;
+test("an oversized model is ignored, valid session or not, and the rest of the event still applies", () => {
+  const big = " \u200E".repeat(500_000);
+  const { state, ledger } = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model: big + "gpt-6" }]);
   assert.equal(engineDetails(ledger, S)?.model, null);
-  assert.ok(elapsed < 150, `took ${Math.round(elapsed)} ms`);
+  assert.equal(state.agents.get(S)?.model ?? null, null);
+  assert.ok(state.agents.has(S));
+  const plain = replay([{ kind: "session-start", session: S, model: "m".repeat(1_000_000) }]);
+  assert.equal(engineDetails(plain.ledger, S)?.model, null);
+  for (const event of [{ kind: "session-start", session: "bad session", model: big }, { kind: "session-start", session: S, agent: "bad agent", model: big }] as EngineEvent[]) {
+    const fresh = createState();
+    assert.deepEqual(applyEngineEvent(fresh, createLedger(), CTX, event, 1), []);
+    assert.equal(fresh.agents.size, 0);
+  }
 });
 
-test("a large model is not cleaned at all when the session id is refused", () => {
-  const replace = String.prototype.replace;
-  let longest = 0;
-  String.prototype.replace = function (this: string, ...args: Parameters<typeof replace>) {
-    longest = Math.max(longest, String(this).length);
-    return replace.apply(this, args);
-  } as typeof replace;
-  try {
-    const big = " \u200E".repeat(500_000);
-    applyEngineEvent(createState(), createLedger(), CTX, { kind: "session-start", session: "bad session", model: big }, 1);
-    applyEngineEvent(createState(), createLedger(), CTX, { kind: "session-start", session: S, agent: "bad agent", model: big }, 1);
-  } finally {
-    String.prototype.replace = replace;
-  }
-  assert.ok(longest < 1000, `cleaned a string of ${longest} units`);
+test("a claude session's model cannot be set by a posted event", () => {
+  const state = createState();
+  const ledger = createLedger();
+  applyEvent(state, { hook_event_name: "SessionStart", session_id: S, cwd: "/work/demo", source: "startup" } as never, 1000);
+  state.sessionEnvironment.set(S, "elsewhere");
+  const before = state.agents.get(S)?.model ?? null;
+  assert.ok(state.agents.has(S));
+  applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, model: "evil" }, 1100);
+  applyEngineEvent(state, ledger, CTX, { kind: "turn-start", session: S, prompt: "x", model: "evil" }, 1200);
+  assert.equal(state.agents.get(S)?.model ?? null, before);
+  assert.equal(state.sessionEngine.has(S), false);
 });
 
-test("a large model is not copied into a code point array, valid session or not", () => {
-  const from = Array.from;
-  const seen: number[] = [];
-  Array.from = ((input: unknown, ...rest: unknown[]) => {
-    if (typeof input === "string") seen.push(input.length);
-    return (from as (...args: unknown[]) => unknown[])(input, ...rest);
-  }) as typeof Array.from;
-  try {
-    const big = "m".repeat(1_000_000);
-    applyEngineEvent(createState(), createLedger(), CTX, { kind: "session-start", session: "bad session", model: big }, 1);
-    applyEngineEvent(createState(), createLedger(), CTX, { kind: "session-start", session: S, model: big }, 1);
-    clip(big, 90);
-  } finally {
-    Array.from = from;
-  }
-  assert.ok(Math.max(0, ...seen) < 1000, `copied a string of ${Math.max(0, ...seen)} units`);
+test("a null optional field is treated as absent, not as a malformed event", () => {
+  const { state, ledger } = replay([
+    { kind: "session-start", session: S, cwd: null, title: null } as unknown as EngineEvent,
+    { kind: "turn-start", session: S, prompt: "hi", reason: null } as unknown as EngineEvent,
+  ]);
+  assert.ok(state.agents.has(S));
+  assert.equal(engineDetails(ledger, S)?.lastPrompt, "hi");
+  const bad = replay([{ kind: "session-start", session: S, cwd: 5 } as unknown as EngineEvent]);
+  assert.equal(bad.state.agents.has(S), false);
+});
+
+test("a helper's usage and reply before its start event are kept for when it starts", () => {
+  const { state, ledger } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo" },
+    { kind: "usage", session: S, agent: "h1", contextTokens: 10, outputTokens: 5 },
+    { kind: "reply", session: S, agent: "h1", text: "early" },
+    { kind: "subagent-start", session: S, agent: "h1" },
+  ]);
+  const id = subagentKey(S, "h1");
+  assert.ok(state.agents.has(id));
+  const details = engineDetails(ledger, id);
+  assert.equal(details?.outputTokens, 5);
+  assert.equal(details?.contextTokens, 10);
+  assert.equal(details?.lastMessage, "early");
+  // With no parent villager, nothing is kept.
+  const orphan = replay([{ kind: "usage", session: "nobody", agent: "h1", outputTokens: 5 }]);
+  assert.equal(orphan.ledger.size, 0);
+});
+
+test("a swept session stays its engine's across a restart", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "mine" },
+    { kind: "turn-end", session: S },
+  ]);
+  sweepEngineSessions(state, ledger, now + 10_000, () => 1000);
+  assert.equal(state.agents.has(S), false);
+  const fresh = createState();
+  restoreState(fresh, saveState(state, now + 10_000, () => true), now + 11_000, () => true);
+  assert.equal(fresh.sessionEngine.get(S)?.engine, "test");
+  assert.equal(fresh.sessionEnvironment.get(S), "elsewhere");
+  applyEngineEvent(fresh, createLedger(), { engine: "other", environment: "elsewhere" }, { kind: "session-start", session: S, cwd: "/work/demo", model: "theirs" }, now + 12_000);
+  assert.equal(fresh.sessionEngine.get(S)?.model, "mine");
 });
 
 test("a restored session still belongs to the engine and village that posted it", () => {

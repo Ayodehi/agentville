@@ -14,6 +14,9 @@ const PLAIN = /^[A-Za-z0-9_-]{1,128}$/;
 /** The longest posted model that is read. A longer one is ignored, which keeps the cleaning work bounded without cutting meaningful text. */
 const MODEL_WINDOW = 4096;
 
+/** Most helpers per session whose facts are held before their villager exists. */
+const MAX_ORPHANS = 64;
+
 /** What the status window shows for a villager from another engine. Claude Code's come from its transcript instead. */
 export interface EngineFacts {
   engine: string;
@@ -32,6 +35,12 @@ export function createLedger(): EngineLedger {
   return new Map();
 }
 
+function orphanCount(ledger: EngineLedger, session: string): number {
+  let count = 0;
+  for (const key of ledger.keys()) if (key.startsWith(`${session}:`)) count += 1;
+  return count;
+}
+
 function factsFor(ledger: EngineLedger, id: string, engine: string): EngineFacts {
   let facts = ledger.get(id);
   if (!facts) {
@@ -48,9 +57,20 @@ export function engineDetails(ledger: EngineLedger, id: string): AgentDetails | 
   return { model: facts.model, contextTokens: facts.contextTokens, outputTokens: facts.outputTokens, lastMessage: facts.lastMessage, lastMessageAt: facts.lastMessageAt, lastPrompt: facts.lastPrompt };
 }
 
+const OPTIONAL_STRINGS = ["cwd", "title", "reason", "prompt", "reply", "text", "call", "tool", "name", "error", "message", "type", "description"];
+
+/** A null optional string means the same as an absent one, so it is dropped rather than refusing the event. */
+function withoutNulls(event: EngineEvent): EngineEvent {
+  const fields = event as unknown as Record<string, unknown>;
+  if (!OPTIONAL_STRINGS.some((key) => fields[key] === null)) return event;
+  const copy = { ...fields };
+  for (const key of OPTIONAL_STRINGS) if (copy[key] === null) delete copy[key];
+  return copy as unknown as EngineEvent;
+}
+
 function validFields(event: EngineEvent): boolean {
   const fields = event as unknown as Record<string, unknown>;
-  for (const key of ["cwd", "title", "reason", "prompt", "reply", "text", "call", "tool", "name", "error", "message", "type", "description"]) {
+  for (const key of OPTIONAL_STRINGS) {
     if (fields[key] !== undefined && typeof fields[key] !== "string") return false;
   }
   if (fields.input !== undefined) {
@@ -83,8 +103,10 @@ function validFields(event: EngineEvent): boolean {
 
 /** Apply one normalized event. Returns what changed, to be broadcast. */
 /** `seen` is handed each hook-shaped event after it has been applied, for whoever counts them. */
-export function applyEngineEvent(state: HubState, ledger: EngineLedger, context: EngineContext, raw: EngineEvent, now: number, seen?: (hook: HookEvent, now: number) => void): StateMessage[] {
-  if (!raw || !validFields(raw)) return [];
+export function applyEngineEvent(state: HubState, ledger: EngineLedger, context: EngineContext, posted: EngineEvent, now: number, seen?: (hook: HookEvent, now: number) => void): StateMessage[] {
+  if (!posted || typeof posted !== "object") return [];
+  const raw = withoutNulls(posted);
+  if (!validFields(raw)) return [];
   if (typeof raw.session !== "string" || !PLAIN.test(raw.session)) return [];
   if (raw.agent !== undefined && !(typeof raw.agent === "string" && PLAIN.test(raw.agent))) return [];
   // Tabs and line breaks become spaces before the other control and format characters go, so words stay apart.
@@ -95,6 +117,10 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
   let model = (cleaned.length > 160 || points.length > 80 ? `…${points.slice(-79).join("")}` : cleaned) || null;
   // A session belongs to the engine and village that first posted it; another's model is not taken.
   const owner = state.sessionEngine.get(raw.session);
+  // A session with a village but no engine entry is Claude Code's, which never posts here.
+  const claimed = state.sessionEnvironment.has(raw.session) || state.agents.has(raw.session);
+  // Nothing a post says about it is taken, or the next post would find an owner entry made by this one.
+  if (!owner && claimed) return [];
   const mine = !owner || (owner.engine === context.engine && state.sessionEnvironment.get(raw.session) === context.environment);
   if (!mine) model = null;
   const event = { ...raw, model: model ?? undefined };
@@ -103,7 +129,18 @@ export function applyEngineEvent(state: HubState, ledger: EngineLedger, context:
   // Facts without a villager would have no quiet-session sweep to remove them.
   if (["reply", "usage", "resumed", "subagent-stop"].includes(event.kind) && !state.agents.has(id)) {
     // A model change for a session already seen is kept, since the adapter will not repeat it when the villager returns.
-    if (event.kind === "usage" && model && !event.agent && owner) owner.model = model;
+    if (event.kind === "usage" && model && !event.agent && owner && mine) owner.model = model;
+    // A helper can report before its start event arrives. Its facts wait in the ledger, which is cleared with its session.
+    if (event.agent && (event.kind === "usage" || event.kind === "reply") && mine && owner && state.agents.has(event.session) && orphanCount(ledger, event.session) < MAX_ORPHANS) {
+      const facts = factsFor(ledger, id, context.engine);
+      if (event.kind === "reply") {
+        facts.lastMessage = clip(event.text, 4000);
+        facts.lastMessageAt = now;
+      } else {
+        if (typeof event.contextTokens === "number") facts.contextTokens = event.contextTokens;
+        if (typeof event.outputTokens === "number") facts.outputTokens = Math.min(facts.outputTokens + event.outputTokens, Number.MAX_SAFE_INTEGER);
+      }
+    }
     return [];
   }
 

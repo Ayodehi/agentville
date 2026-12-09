@@ -16,6 +16,9 @@ test("model names are shown short", () => {
   assert.equal(modelLabel("opencode-go/glm-5.3"), "glm-5.3");
   assert.equal(modelLabel("glm-5.3"), "glm-5.3");
   assert.equal(modelLabel("gpt-6.1-sol"), "gpt-6.1-sol");
+  assert.equal(modelLabel("gpt-6/high"), "gpt-6/high");
+  assert.equal(modelLabel("openai/gpt-6/xhigh"), "gpt-6/xhigh");
+  assert.equal(modelLabel("high"), "high");
   assert.equal(modelLabel(null), null);
   assert.equal(modelLabel(""), null);
 });
