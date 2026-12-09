@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { test } from "node:test";
 import { carriedSettings, servicePath, stableNode, systemdWord, unitFile, unitPath } from "../hub/loginService.ts";
+import { type ServiceHost, installService, uninstallService } from "../hub/serviceActions.ts";
 
 test("on NixOS the unit runs node through a profile's link, not a store path that garbage collection removes", () => {
   const store = "/nix/store/abc-nodejs-22.23.5/bin/node";
@@ -71,4 +73,75 @@ test("the unit carries the settings the hub reads from its environment, so a ser
   assert.match(text, /^Environment="AGENTVILLE_NOTIFY=0"$/m);
   assert.doesNotMatch(text, /AGENTVILLE_LOG_EVENTS|HOME=/);
   assert.doesNotMatch(unitFile({ node: "/opt/node/bin/node", repoRoot: "/r", path: "/opt/node/bin" }), /CLAUDE_CONFIG_DIR/);
+});
+
+test("$ in an ExecStart word is doubled so systemd does not expand it, and left alone in Environment=", () => {
+  const text = unitFile({ node: "/opt/node/bin/node", repoRoot: "/home/ana/$HOME/agents", path: "/p", settings: { CLAUDE_CONFIG_DIR: "/home/ana/$x" } });
+  assert.match(text, /^ExecStart="\/opt\/node\/bin\/node" --import tsx "\/home\/ana\/\$\$HOME\/agents\/hub\/index\.ts"$/m);
+  assert.match(text, /^Environment="CLAUDE_CONFIG_DIR=\/home\/ana\/\$x"$/m);
+});
+
+test("a relative CLAUDE_CONFIG_DIR is made absolute for the unit, and the display variables are carried", () => {
+  const settings = carriedSettings({ CLAUDE_CONFIG_DIR: "rel/cfg", DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-1" });
+  assert.equal(settings.CLAUDE_CONFIG_DIR, resolve("rel/cfg"));
+  assert.equal(settings.DISPLAY, ":0");
+  assert.equal(settings.WAYLAND_DISPLAY, "wayland-1");
+});
+
+function fakeHost(answers: Record<string, { ok: boolean; out?: string }> = {}) {
+  const calls: string[] = [];
+  const lines: string[] = [];
+  let exists = true;
+  const host: ServiceHost = {
+    systemctl(args) {
+      calls.push(args.join(" "));
+      const answer = answers[args[0] ?? ""] ?? { ok: true };
+      return { ok: answer.ok, out: answer.out ?? "" };
+    },
+    writeUnit: () => calls.push("write"),
+    removeUnit: () => {
+      calls.push("remove");
+    },
+    unitExists: () => exists,
+    sleep: (ms) => calls.push(`sleep ${ms}`),
+    log: (line) => lines.push(line),
+    warn: (line) => lines.push(`WARN ${line}`),
+  };
+  return { host, calls, lines, setExists: (value: boolean) => (exists = value) };
+}
+
+test("install checks the hub is still running after a short wait, and says so when it is not", () => {
+  const up = fakeHost({ "is-active": { ok: true, out: "active" } });
+  assert.equal(installService(up.host, "unit", "/f"), 0);
+  assert.ok(up.calls.indexOf("sleep 3000") < up.calls.indexOf("is-active agentville.service"));
+  assert.ok(up.lines.some((line) => line.startsWith("Enabled and started")));
+
+  const looping = fakeHost({ "is-active": { ok: false, out: "activating" } });
+  assert.equal(installService(looping.host, "unit", "/f"), 1);
+  assert.ok(looping.lines.some((line) => line.startsWith("WARN") && line.includes("activating")));
+  assert.ok(!looping.lines.some((line) => line.startsWith("Enabled and started")));
+});
+
+test("install stops when systemd does not answer or the start fails", () => {
+  assert.equal(installService(fakeHost({ "daemon-reload": { ok: false } }).host, "unit", "/f"), 1);
+  const noStart = fakeHost({ restart: { ok: false } });
+  assert.equal(installService(noStart.host, "unit", "/f"), 1);
+  assert.ok(!noStart.calls.includes("is-active agentville.service"));
+});
+
+test("uninstall still disables and stops when the unit file is already gone", () => {
+  const gone = fakeHost();
+  gone.setExists(false);
+  assert.equal(uninstallService(gone.host, "/f"), 0);
+  assert.ok(gone.calls.includes("disable --now agentville.service"));
+  assert.ok(!gone.calls.includes("remove"));
+});
+
+test("uninstall keeps the unit when disable --now fails, so it can be retried", () => {
+  const failing = fakeHost({ disable: { ok: false } });
+  assert.equal(uninstallService(failing.host, "/f"), 1);
+  assert.ok(!failing.calls.includes("remove"));
+  const fine = fakeHost();
+  assert.equal(uninstallService(fine.host, "/f"), 0);
+  assert.ok(fine.calls.includes("remove"));
 });

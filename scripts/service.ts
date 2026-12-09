@@ -9,14 +9,14 @@
 // the folder or change node versions, run install again.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SERVICE_NAME, carriedSettings, servicePath, stableNode, unitFile, unitPath } from "../hub/loginService.ts";
+import { type ServiceHost, installService, uninstallService } from "../hub/serviceActions.ts";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
-const file = unitPath(process.env, homedir());
 
 /** `systemctl --user ...`: whether it succeeded, and what it printed. */
 function systemctl(args: string[], quiet = false): { ok: boolean; out: string } {
@@ -29,6 +29,18 @@ function systemctl(args: string[], quiet = false): { ok: boolean; out: string } 
   }
 }
 
+/** The user manager's own environment, which is where it takes XDG_CONFIG_HOME from, not this shell's. */
+function managerEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  const shown = systemctl(["show-environment"], true);
+  if (!shown.ok) return env;
+  for (const line of shown.out.split("\n")) {
+    const at = line.indexOf("=");
+    if (at > 0) env[line.slice(0, at)] = line.slice(at + 1);
+  }
+  return env;
+}
+
 const realpathOrNull = (file: string): string | null => {
   try {
     return realpathSync(file);
@@ -37,36 +49,37 @@ const realpathOrNull = (file: string): string | null => {
   }
 };
 
+const file = unitPath(managerEnvironment(), homedir());
+
+const host: ServiceHost = {
+  systemctl,
+  writeUnit(text) {
+    mkdirSync(dirname(file), { recursive: true });
+    const partial = `${file}.tmp`;
+    writeFileSync(partial, text);
+    renameSync(partial, file);
+  },
+  removeUnit: () => rmSync(file, { force: true }),
+  unitExists: () => existsSync(file),
+  sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+  log: (line) => console.log(line),
+  warn: (line) => console.error(line),
+};
+
 function install(): void {
   const { node, transient } = stableNode(process.execPath, process.env.PATH, realpathOrNull);
   if (transient) {
     console.warn(`Note: node is running from ${dirname(process.execPath)}, which a Nix garbage collection or upgrade can remove.`);
     console.warn("If the hub stops starting later, install node in your profile (or system packages) and run this again.");
   }
-  const text = unitFile({ node, repoRoot, path: servicePath(process.env.PATH, dirname(node)), port: process.env.AGENTVILLE_PORT, settings: carriedSettings(process.env) });
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
-  console.log(`Wrote ${file}`);
-  for (const [name, value] of Object.entries(carriedSettings(process.env))) console.log(`  with ${name}=${value}, as set here now`);
-  if (!systemctl(["daemon-reload"]).ok) {
-    console.error("systemctl --user did not answer. Is there a systemd user session (are you logged in, not in a container)?");
-    process.exit(1);
-  }
-  // restart rather than start, so installing again picks up the new unit.
-  if (!systemctl(["enable", SERVICE_NAME]).ok || !systemctl(["restart", SERVICE_NAME]).ok) {
-    console.error(`The hub did not start. See: systemctl --user status ${SERVICE_NAME}`);
-    process.exit(1);
-  }
-  console.log(`Enabled and started ${SERVICE_NAME}: the hub now starts when you log in.`);
-  console.log("Logs: journalctl --user -u agentville -f");
+  const settings = carriedSettings(process.env);
+  const text = unitFile({ node, repoRoot, path: servicePath(process.env.PATH, dirname(node)), port: process.env.AGENTVILLE_PORT, settings });
+  for (const [name, value] of Object.entries(settings)) console.log(`  with ${name}=${value}, as set here now`);
+  process.exit(installService(host, text, file));
 }
 
 function uninstall(): void {
-  if (!existsSync(file)) return console.log(`Nothing to remove: ${file} does not exist`);
-  systemctl(["disable", "--now", SERVICE_NAME], true);
-  rmSync(file);
-  systemctl(["daemon-reload"], true);
-  console.log(`Stopped and removed ${SERVICE_NAME} (${file})`);
+  process.exit(uninstallService(host, file));
 }
 
 function status(): void {

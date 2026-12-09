@@ -5,11 +5,15 @@
 // the node that ran the installer, and this folder. Nothing assumes /usr/bin,
 // so it works the same on NixOS and with node from a version manager.
 
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 export const SERVICE_NAME = "agentville.service";
 
-/** Where systemd looks for a user's own units. */
+/**
+ * Where systemd looks for a user's own units. `env` should be the user
+ * manager's environment (`systemctl --user show-environment`), not the
+ * shell's: the manager may not have the XDG_CONFIG_HOME the shell has.
+ */
 export function unitPath(env: NodeJS.ProcessEnv, home: string): string {
   const config = env.XDG_CONFIG_HOME && env.XDG_CONFIG_HOME.startsWith("/") ? env.XDG_CONFIG_HOME : join(home, ".config");
   return join(config, "systemd", "user", SERVICE_NAME);
@@ -60,6 +64,15 @@ export function systemdWord(text: string): string {
   return `"${plain(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
 }
 
+/**
+ * A word on an ExecStart= line. systemd expands $VAR and ${VAR} there even
+ * inside quotes, so $ is doubled. (Environment= does no expansion, so
+ * systemdWord leaves $ alone.)
+ */
+export function systemdExecWord(text: string): string {
+  return systemdWord(text).replace(/\$/g, "$$$$");
+}
+
 /** A path setting such as WorkingDirectory=: taken literally to the end of the line, so not quoted; only % is doubled. */
 export function systemdPath(path: string): string {
   return plain(path).replace(/%/g, "%%");
@@ -85,14 +98,22 @@ export interface UnitOptions {
  * agentville.local.json would watch ~/.claude instead of the folder the
  * user's sessions are in.
  */
-export const CARRIED_SETTINGS = ["CLAUDE_CONFIG_DIR", "AGENTVILLE_NOTIFY", "AGENTVILLE_LOG_EVENTS"] as const;
+export const CARRIED_SETTINGS = ["CLAUDE_CONFIG_DIR", "AGENTVILLE_NOTIFY", "AGENTVILLE_LOG_EVENTS", "DISPLAY", "WAYLAND_DISPLAY"] as const;
 
-/** The carried settings that are set, as they are now. */
+/** Settings that name a folder: the service runs from the repository, so a relative one would mean something else there. */
+const PATH_SETTINGS = new Set<string>(["CLAUDE_CONFIG_DIR"]);
+
+/**
+ * The carried settings that are set, as they are now. DISPLAY and
+ * WAYLAND_DISPLAY are carried so xdg-open and notify-send can reach the
+ * screen; they are only right while the same desktop session is running, so
+ * install again after a new login if notifications stop.
+ */
 export function carriedSettings(env: NodeJS.ProcessEnv): Record<string, string> {
   const set: Record<string, string> = {};
   for (const name of CARRIED_SETTINGS) {
     const value = env[name];
-    if (value) set[name] = value;
+    if (value) set[name] = PATH_SETTINGS.has(name) ? resolve(value) : value;
   }
   return set;
 }
@@ -111,7 +132,7 @@ export function unitFile({ node, repoRoot, path, port, settings = {} }: UnitOpti
     `WorkingDirectory=${systemdPath(repoRoot)}`,
     ...environment,
     // tsx as a loader, the same way `npm start` runs the hub, but without npm in between.
-    `ExecStart=${systemdWord(node)} --import tsx ${systemdWord(join(repoRoot, "hub", "index.ts"))}`,
+    `ExecStart=${systemdExecWord(node)} --import tsx ${systemdExecWord(join(repoRoot, "hub", "index.ts"))}`,
     "Restart=on-failure",
     "RestartSec=5",
     "",
