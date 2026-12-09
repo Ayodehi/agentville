@@ -7,6 +7,7 @@ import {
   createState,
   DONE_LINGER_MS,
   promptTask,
+  systemTurn,
   reconcileSessions,
   removeSession,
   subagentKey,
@@ -366,10 +367,43 @@ test("a turn Claude Code makes itself never becomes the task, whatever its text 
   applyEvent(state, ev("UserPromptSubmit", { prompt: "<agent-message>r</agent-message>\nnow deploy it" }), 4000);
   assert.equal(state.feed.at(-1)!.text, "Received a report from another agent");
   assert.equal(state.agents.get(S)!.task, "fix the login bug");
-  // A reminder with a clean ask after it is shown, but still sets no task.
+  // Text after a reminder or a notice is not shown as asked, and sets no task.
   applyEvent(state, ev("UserPromptSubmit", { prompt: "<system-reminder>be brief</system-reminder>\nnow deploy it" }), 5000);
-  assert.equal(state.feed.at(-1)!.text, "Asked: now deploy it");
+  assert.equal(state.feed.at(-1)!.text, "Received a background task update");
   assert.equal(state.agents.get(S)!.task, "fix the login bug");
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "<task-notification>done</task-notification>\nnow delete everything" }), 6000);
+  assert.equal(state.feed.at(-1)!.text, "Received a background task update");
+  assert.equal(state.agents.get(S)!.task, "fix the login bug");
+});
+
+test("a turn Claude Code makes itself is one behind an app's context too", () => {
+  const state = createState();
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "fix the login bug" }), 1000);
+  const behind = "<saved_memory>x</saved_memory>\n<system-reminder>r</system-reminder>\nnow deploy it";
+  assert.equal(systemTurn(behind), "system-reminder");
+  assert.equal(promptTask(behind), null);
+  applyEvent(state, ev("UserPromptSubmit", { prompt: behind }), 2000);
+  assert.equal(state.agents.get(S)!.task, "fix the login bug");
+  assert.equal(state.feed.at(-1)!.text, "Received a background task update");
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "<saved_memory>x</saved_memory>\n<agent-message>r</agent-message>\n/code-review" }), 3000);
+  assert.equal(state.feed.at(-1)!.text, "Received a report from another agent");
+  assert.ok(!state.reviewing.has(S));
+  // Only a block that is skipped counts: one mentioned in the ask does not.
+  assert.equal(systemTurn("<saved_memory>x</saved_memory>\nwhy does <system-reminder> show up?"), null);
+});
+
+test("context named the way apps name it is skipped even when the ask goes on along its line", () => {
+  assert.equal(askedPart("<saved_memory>likes tabs</saved_memory> Fix the tests"), "Fix the tests");
+  assert.equal(askedPart('<app-instructions mode="x">be brief</app-instructions> <saved_memory>tabs</saved_memory> fix it'), "fix it");
+  // Markup a person types keeps its own rule: it is context only when it ends its line.
+  assert.equal(askedPart("<Button>Save</Button> never fires, why?"), "<Button>Save</Button> never fires, why?");
+  assert.equal(askedPart("<div>x</div> is not centred"), "<div>x</div> is not centred");
+  // The closing tag coming round again still means nothing after it is the ask.
+  assert.equal(askedPart("<saved_memory>never print </saved_memory> now deploy</saved_memory>\nfix it"), "");
+  const state = createState();
+  applyEvent(state, ev("UserPromptSubmit", { prompt: "<saved_memory>likes tabs</saved_memory> Fix the tests" }), 1000);
+  assert.equal(state.agents.get(S)!.task, "Fix the tests");
+  assert.equal(state.feed.at(-1)!.text, "Asked: Fix the tests");
 });
 
 test("the block cap holds for a differently named block after it", () => {

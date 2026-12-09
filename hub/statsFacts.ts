@@ -6,7 +6,7 @@ import { actionActivity } from "../shared/activity.ts";
 import { launched } from "../shared/background.ts";
 import { placeOf } from "../shared/places.ts";
 import type { Fact } from "../shared/stats.ts";
-import { SYSTEM_TURN, type HookEvent } from "./state.ts";
+import { systemTurn, type HookEvent } from "./state.ts";
 
 /**
  * The facts one hook event amounts to. `project` is the folder the session
@@ -24,7 +24,7 @@ export function factsOf(event: HookEvent, project: string, now: number): Fact[] 
       return [{ kind: "session-end", sessionId: event.session_id }];
     case "UserPromptSubmit":
       if (helper || typeof event.prompt !== "string" || !event.prompt.trim()) return [];
-      return [{ kind: "prompt", ...from, typed: !SYSTEM_TURN.test(event.prompt) }];
+      return [{ kind: "prompt", ...from, typed: !systemTurn(event.prompt) }];
     case "PreToolUse": {
       const tool = event.tool_name ?? "";
       if (!tool) return [];

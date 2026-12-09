@@ -67,6 +67,9 @@ test("a background task's report starts a turn but is not counted as a prompt", 
   // The same rule as the villager's task: a tag that only starts like a system tag is typed.
   const banner = factsOf({ hook_event_name: "UserPromptSubmit", session_id: S, prompt: "<task-notification-banner>x</task-notification-banner>\nfix the css" }, P, T);
   assert.deepEqual(banner, [{ kind: "prompt", ...from, typed: true }]);
+  // A reminder behind an app's context is still not typed.
+  const behind = factsOf({ hook_event_name: "UserPromptSubmit", session_id: S, prompt: "<saved_memory>x</saved_memory>\n<system-reminder>r</system-reminder>\nfix it" }, P, T);
+  assert.deepEqual(behind, [{ kind: "prompt", ...from, typed: false }]);
   assert.equal(stats.lifetime.workSeconds, 30);
 });
 
