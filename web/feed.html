@@ -134,7 +134,7 @@
        * residents above the crier. Laid out by width alone, like the village, so
        * folding and unfolding needs no reload.
        */
-      @media (max-width: 1099px) {
+      @media (width < 1100px) {
         header {
           flex-wrap: wrap; align-items: center; row-gap: 0.2rem; column-gap: 1rem;
           padding: calc(0.4rem + env(safe-area-inset-top, 0px)) max(0.8rem, env(safe-area-inset-right, 0px)) 0.4rem max(0.8rem, env(safe-area-inset-left, 0px));
@@ -147,7 +147,7 @@
         .item .text { grid-column: 1 / -1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
         .item + .item { border-top: 1px solid var(--line); }
       }
-      @media (max-width: 559px) {
+      @media (width < 560px) {
         h1, #counts { display: none; }
         main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
         /* Older browsers have no dvh and drop that line, keeping the vh. */

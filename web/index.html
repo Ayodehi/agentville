@@ -354,7 +354,7 @@
       /* Older browsers (and photo frames) have no dvh; they keep the vh above rather than an invalid value. */
       @supports (height: 1dvh) { :root { --strip: 32dvh; } }
       #back { display: none; }
-      @media (max-width: 1099px) {
+      @media (width < 1100px) {
         header {
           height: var(--top); align-items: center; gap: 0.9rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; scrollbar-width: none;
           padding: calc(0.3rem + env(safe-area-inset-top, 0px)) max(0.8rem, env(safe-area-inset-right, 0px)) 0.3rem max(0.8rem, env(safe-area-inset-left, 0px));
@@ -395,7 +395,7 @@
         #empty { top: calc(var(--top) + 1rem); max-height: calc(100dvh - var(--top) - 2rem); overflow-y: auto; }
       }
       /* The inner screen of a foldable, a small tablet, a narrow window: the map, and everything else beside it. */
-      @media (min-width: 560px) and (max-width: 1099px) {
+      @media (width >= 560px) and (width < 1100px) {
         #game { inset: var(--top) var(--side) 0 0; }
         #panels { top: var(--top); right: 0; bottom: 0; width: var(--side); background: var(--bg); border-left: 3px double var(--gold); }
         #panels .party { order: 0; max-height: 14rem; overflow-y: auto; }
@@ -403,11 +403,15 @@
         body:not(.selecting) #panels .party { max-height: none; }
       }
       /* A phone's own screen, or a foldable's cover screen: who needs you first, the map as a strip above. */
-      @media (max-width: 559px) {
-        h1, #counts, header a[href="/feed.html"] { display: none; }
+      /* Range syntax: a max-width of 559px beside a min-width of 560px leaves 559.5px with neither layout. */
+      @media (width < 560px) {
+        h1, #counts { display: none; }
         body.selecting #back { display: inline-flex; padding: 0 0.6rem; background: none; border: 1px solid var(--gold); border-radius: 6px; color: var(--gold); font: inherit; cursor: pointer; }
+        /* A dot while the hub is up; the words come back when it is down, so the state is not colour alone. */
         #status { font-size: 0; }
         #status::before { content: "\25CF"; font-size: 0.9rem; }
+        #status.down { font-size: 0.78rem; }
+        #status.down::before { margin-right: 0.35rem; }
         #game { inset: var(--top) 0 auto 0; height: var(--strip); }
         #panels { top: calc(var(--top) + var(--strip)); left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 3px double var(--gold); }
         /* The list fills the screen under the strip, and the help line would cover it; the keys still work. */
@@ -428,7 +432,7 @@
         #zoom button { min-width: 52px; min-height: 52px; padding: 0 0.6rem; border: 2px solid var(--gold); border-radius: 10px; background: rgba(20, 18, 31, 0.82); color: var(--gold); font: inherit; font-size: 1.4rem; font-weight: bold; cursor: pointer; touch-action: manipulation; }
         #zoom button[data-zoom="fit"] { font-size: 0.95rem; }
       }
-      @media (pointer: coarse) and (max-width: 559px) {
+      @media (pointer: coarse) and (width < 560px) {
         #zoom { top: calc(var(--top) + 0.5rem); transform: none; flex-direction: row; }
         #zoom button { min-width: 44px; min-height: 44px; font-size: 1.15rem; }
       }

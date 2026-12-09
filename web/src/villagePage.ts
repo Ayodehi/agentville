@@ -294,25 +294,31 @@ async function loadDetails(): Promise<void> {
 
 /** On the narrowest screens the windows are a list under the map; a new selection is shown from its top. */
 const panelsEl = document.getElementById("panels")!;
-const narrow = window.matchMedia("(max-width: 559px)");
+const narrow = window.matchMedia("(width < 560px)");
 // Each layout keeps its own place in the windows, so folding a phone and unfolding it again comes back to where you were.
 const panelScroll = { narrow: 0, wide: 0 };
 const layout = (): "narrow" | "wide" => (narrow.matches ? "narrow" : "wide");
 let shownLayout = layout();
+// True from a layout flip until its saved place is put back: the scroll events in between come from the browser clamping, not the user.
+let restoring = false;
 panelsEl.addEventListener("scroll", () => {
-  // The browser trims the scroll while the size changes; that is not the user moving.
-  if (layout() === shownLayout) panelScroll[shownLayout] = panelsEl.scrollTop;
+  if (!restoring && layout() === shownLayout) panelScroll[shownLayout] = panelsEl.scrollTop;
 });
 narrow.addEventListener("change", () => {
   shownLayout = layout();
-  requestAnimationFrame(() => (panelsEl.scrollTop = panelScroll[shownLayout]));
+  restoring = true;
+  requestAnimationFrame(() => {
+    panelsEl.scrollTop = panelScroll[shownLayout];
+    // The scroll event for that assignment is delivered later; let it through only after it has gone.
+    requestAnimationFrame(() => (restoring = false));
+  });
 });
 
 /** Under 1100px a resident's dialogue comes first in the list: show it from the top, now and after the next fold or unfold. */
 function showPanelsFromTop(): void {
   panelScroll.narrow = 0;
   panelScroll.wide = 0;
-  if (window.matchMedia("(max-width: 1099px)").matches) panelsEl.scrollTop = 0;
+  if (window.matchMedia("(width < 1100px)").matches) panelsEl.scrollTop = 0;
 }
 
 function select(id: string | null, moveCamera: boolean): void {

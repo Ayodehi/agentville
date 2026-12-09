@@ -84,6 +84,9 @@ Notable changes to Agentville. The format follows
   for Add to Home Screen (no offline caching). A phone reaches the hub through
   LAN view, which another change adds; on its own this is the layout a narrow
   window gets.
+  The Town crier link stays in the header on a phone, and the hub's state is
+  written out when it is down. No width, even a fractional one, falls between
+  the phone and foldable layouts.
 
 ### Fixed
 
