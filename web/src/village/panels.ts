@@ -3,6 +3,7 @@
 
 import { backgroundLine, isWatching, liveBackground } from "../../../shared/background.ts";
 import { CELL_H, CELL_W, COLS, ROWS, type CharacterInfo } from "../../../shared/characters.ts";
+import { engineBadge, modelLabel } from "../../../shared/engines.ts";
 import type { Agent, AgentDetails, AskView, FeedItem, HistoryItem, Mail } from "../../../shared/events.ts";
 import { labelOf, MAX_NAME_LENGTH } from "../../../shared/names.ts";
 import { parseMarkdown, plainText } from "./markdown.ts";
@@ -196,7 +197,16 @@ export class Panels {
         if (agent.nickname && agent.project) name.append(el("small", "", ` · ${agent.project}`));
         text.append(name);
         const line = (helperWaiting && agent.status !== "waiting" ? "A helper is waiting on you" : watching ? "Waiting" : (agent.statusLine ?? STATUS_WORD[agent.status])) + (helpers > 0 ? ` · ${helpers} helper${helpers === 1 ? "" : "s"}` : "");
-        text.append(el("span", "", line));
+        // The badge goes on the status line, so the name and project keep the whole width they had.
+        const status = el("div", "who-line");
+        status.append(el("span", "state", line));
+        const badge = engineBadge(agent);
+        if (badge) {
+          // Read aloud as "Working, Codex", not "WorkingCodex".
+          status.append(el("span", "visually-hidden", ", "), el("span", "engine-badge", badge));
+          row.title = `Engine: ${badge}`;
+        }
+        text.append(status);
         row.append(portrait(character, 30), text);
         row.addEventListener("click", () => this.onPick(agent.id));
         return row;
@@ -270,7 +280,8 @@ export class Panels {
       if (agent.projectSource === "mayor") value.append(el("small", "", " · named by the Mayor"));
       if (folder && folder !== agent.project) fact("Folder", folder);
     }
-    fact("Model", details?.model?.replace(/^claude-/, ""));
+    fact("Engine", engineBadge(agent));
+    fact("Model", modelLabel(details?.model));
     if (details?.contextTokens != null) {
       fact("Tokens", `${compactNumber(details.contextTokens)} in context · ${compactNumber(details.outputTokens)} written`);
     }

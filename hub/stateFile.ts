@@ -23,6 +23,9 @@ interface Saved {
   agents: Agent[];
   hooked: string[];
   sessionEnvironment: Array<[string, string]>;
+  /** Optional, so a file from before it was kept still reads. Kept for swept sessions too, so their owner survives a restart. */
+  sessionEngine?: Array<[string, { engine: string; model: string | null }]>;
+  engineEnvironment?: Array<[string, string]>;
   waitingSince: Array<[string, number]>;
   reviewing: string[];
   spawnedBy: Array<[string, string]>;
@@ -44,6 +47,8 @@ export function saveState(state: HubState, now: number, keepsWords: (environment
     agents,
     hooked: [...state.hooked].filter((id) => kept.has(id)),
     sessionEnvironment: [...state.sessionEnvironment].filter(([id]) => kept.has(id)),
+    sessionEngine: [...state.sessionEngine],
+    engineEnvironment: [...state.sessionEngine.keys()].filter((id) => !kept.has(id) && state.sessionEnvironment.has(id)).map((id): [string, string] => [id, state.sessionEnvironment.get(id)!]),
     waitingSince: [...state.waitingSince].filter(([id]) => kept.has(id)),
     reviewing: [...state.reviewing].filter((id) => kept.has(id)),
     spawnedBy: [...state.spawnedBy].filter(([id]) => kept.has(id)),
@@ -79,6 +84,8 @@ export function restoreState(state: HubState, text: string, now: number, knownEn
     if (agent.kind === "subagent" && !saved.agents.some((other) => other.id === agent.sessionId)) continue;
     state.agents.set(agent.id, { ...agent, currentAction: null });
     restored.push(agent);
+    // Another engine's session stays its own after a restart, so another's model is still not taken.
+    if (agent.kind === "main" && typeof agent.engine === "string" && agent.engine && agent.engine !== "claude") state.sessionEngine.set(agent.id, { engine: agent.engine, model: typeof agent.model === "string" ? agent.model : null });
   }
   const back = new Set(restored.map((agent) => agent.id));
   const pairs = <T>(list: unknown): Array<[string, T]> => (Array.isArray(list) ? (list as Array<[string, T]>).filter((pair) => Array.isArray(pair) && back.has(pair[0])) : []);
@@ -86,6 +93,20 @@ export function restoreState(state: HubState, text: string, now: number, knownEn
   for (const id of ids(saved.hooked)) state.hooked.add(id);
   for (const id of ids(saved.reviewing)) state.reviewing.add(id);
   for (const [id, environment] of pairs<string>(saved.sessionEnvironment)) state.sessionEnvironment.set(id, environment);
+  // Sessions that were swept have no villager to restore, but another engine's still owns the id.
+  if (Array.isArray(saved.sessionEngine)) {
+    for (const pair of saved.sessionEngine) {
+      if (!Array.isArray(pair) || typeof pair[0] !== "string" || back.has(pair[0]) || state.sessionEngine.has(pair[0])) continue;
+      const entry = pair[1] as { engine?: unknown; model?: unknown } | null;
+      if (!entry || typeof entry.engine !== "string" || !entry.engine || entry.engine === "claude") continue;
+      state.sessionEngine.set(pair[0], { engine: entry.engine, model: typeof entry.model === "string" ? entry.model : null });
+    }
+  }
+  if (Array.isArray(saved.engineEnvironment)) {
+    for (const pair of saved.engineEnvironment) {
+      if (Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string" && state.sessionEngine.has(pair[0]) && !state.sessionEnvironment.has(pair[0]) && knownEnvironment(pair[1])) state.sessionEnvironment.set(pair[0], pair[1]);
+    }
+  }
   for (const [id, since] of pairs<number>(saved.waitingSince)) state.waitingSince.set(id, since);
   for (const [id, toolUseId] of pairs<string>(saved.spawnedBy)) state.spawnedBy.set(id, toolUseId);
   return restored;

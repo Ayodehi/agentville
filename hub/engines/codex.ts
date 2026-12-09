@@ -19,6 +19,7 @@
 
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { ENGINE_LABELS } from "../../shared/engines.ts";
 import type { Environment } from "../environments.ts";
 import type { EngineAdapter } from "./registry.ts";
 import type { EngineEvent, ToolInput, ToolKind } from "./types.ts";
@@ -412,6 +413,6 @@ export class RolloutWatcher {
 
 export const codexAdapter: EngineAdapter = {
   name: "codex",
-  label: "Codex",
+  label: ENGINE_LABELS.codex,
   watch: (environment, emit) => new RolloutWatcher(environment, emit).start(),
 };

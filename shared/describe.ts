@@ -7,7 +7,11 @@ const MAX = 90;
 
 function clip(text: string, max = MAX): string {
   const oneLine = text.replace(/\s+/g, " ").trim();
-  return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
+  // UTF-16 length is never below the code point count, so a short string needs no counting.
+  if (oneLine.length <= max) return oneLine;
+  const points: string[] = [];
+  for (const point of oneLine) if (points.push(point) > max) break;
+  return points.length > max ? `${points.slice(0, max - 1).join("")}…` : oneLine;
 }
 
 function str(input: Input, key: string): string | undefined {

@@ -117,6 +117,22 @@ Notable changes to Agentville. The format follows
 - Codex sessions as villagers (`"engine": "codex"`), read from the rollout
   files under the Codex home. No change to Codex's configuration; watch-only.
 
+- A badge on the party list's status line, and an Engine line in the status
+  window, for a villager run by another engine (Codex, or plain posted
+  events). Claude Code's villagers are unmarked. The Model line now drops any
+  provider path as well as Claude's "claude-" prefix, for every villager. A
+  posted model has control and format characters removed and is kept as a
+  string of up to 80 Unicode code points, preserving the tail of long provider
+  paths; tabs and line breaks in it become spaces. One longer than 4096 UTF-16
+  units is ignored. A usage event whose token counts are not whole numbers of
+  zero or more is refused. The status window lets long values fit within its
+  grid. A model written as a name and an effort, such as `gpt-6/high`, keeps
+  both. A posted event cannot change a Claude Code session, and a null in an
+  optional text field is read as absent instead of refusing the event. A
+  helper's usage and reply that arrive before its start are kept, and a
+  session from another engine keeps its owner across a hub restart even after
+  the quiet sweep removed its villager.
+
 - The Tinkerer, a third permanent resident and the village's issue desk. Off
   until switched on in Settings, per environment.
   - Issues reach him from you (tell him in the village), from a villager (a

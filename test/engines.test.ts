@@ -5,6 +5,9 @@ import { environmentOf, isClaude, parseEnvironments, stateDirOf } from "../hub/e
 import { applyEngineEvent, createLedger, engineDetails, sweepEngineSessions } from "../hub/engines/ingest.ts";
 import { claudeTool, toHookEvent } from "../hub/engines/lower.ts";
 import { adapterFor } from "../hub/engines/registry.ts";
+import { modelLabel } from "../shared/engines.ts";
+import { clip } from "../shared/describe.ts";
+import { restoreState, saveState } from "../hub/stateFile.ts";
 import { judgePrompt } from "../hub/manager.ts";
 import type { EngineEvent } from "../hub/engines/types.ts";
 
@@ -216,4 +219,304 @@ test("the plain events adapter passes normalized events through", () => {
   const translate = adapterFor("events")!.translator!({} as never);
   assert.deepEqual(translate({ kind: "turn-end", session: S }), [{ kind: "turn-end", session: S }]);
   assert.deepEqual(translate("nonsense"), []);
+});
+
+test("a posted model that is not a short string is not kept", () => {
+  const { state, ledger } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: 12345 as unknown as string },
+    { kind: "turn-start", session: S, prompt: "go", model: "   " },
+  ]);
+  assert.equal(state.agents.get(S)!.model ?? null, null);
+  assert.equal(engineDetails(ledger, S)?.model, null);
+  const long = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model: "m".repeat(5000) }]);
+  assert.equal(engineDetails(long.ledger, S)?.model, long.state.agents.get(S)!.model);
+  assert.ok((long.state.agents.get(S)!.model ?? "").length <= 80);
+});
+
+test("long provider paths preserve the displayed model", () => {
+  for (const [model, expected] of [
+    ["arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/us.anthropic.claude-opus-5-5-v1:0", "us.anthropic.claude-opus-5-5-v1:0"],
+    ["x/".repeat(40) + "gpt-6", "gpt-6"],
+    ["p".repeat(78) + "/claude-opus-5-5", "opus-5-5"],
+  ]) {
+    const { ledger } = replay([{ kind: "session-start", session: S, model }]);
+    assert.equal(modelLabel(engineDetails(ledger, S)?.model), expected);
+  }
+});
+
+test("cleaned models reach the ledger and helpers, and bad updates preserve them", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, model: "  gpt\u202Etxet\u0000\u0007\u200b  " },
+    { kind: "subagent-start", session: S, agent: "child" },
+  ]);
+  for (const model of [12345, {}, [], true, "  ", "\u202E\u0000"]) {
+    applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, model } as EngineEvent, now + 1);
+    for (const id of [S, subagentKey(S, "child")]) {
+      assert.equal(state.agents.get(id)!.model, "gpttxet");
+      assert.equal(engineDetails(ledger, id)?.model, "gpttxet");
+    }
+  }
+});
+
+test("clipping preserves whole Unicode code points", () => {
+  assert.equal(clip("a".repeat(78) + "😀😀", 80), "a".repeat(78) + "😀😀");
+  assert.equal(clip("a".repeat(78) + "😀😀x", 80), "a".repeat(78) + "😀…");
+  const { ledger } = replay([{ kind: "session-start", session: S, model: "😀".repeat(81) }]);
+  assert.equal(engineDetails(ledger, S)?.model, "…" + "😀".repeat(79));
+});
+
+test("malformed fields are refused before any state is written", () => {
+  for (const fields of [
+    { kind: "turn-start", prompt: 12345 },
+    { kind: "turn-end", reply: {} },
+    { kind: "reply" },
+    { kind: "session-start", cwd: 5 },
+    { kind: "tool-start", call: "c", tool: "other", name: 5 },
+    { kind: "waiting", reason: "question", message: {} },
+    { kind: "tool-start", call: "c", tool: "mcp", name: "read", input: { server: 5 } },
+    { kind: "tool-start", call: "c", tool: "read", name: "read", input: null },
+    { kind: "unheard-of" },
+    { kind: "waiting", reason: "nap" },
+    { kind: "tool-end", tool: "read", name: "read" },
+    { kind: "tool-end", call: "c", name: "read" },
+    { kind: "tool-end", call: "c", tool: "read" },
+    { kind: "subagent-start" },
+    { kind: "subagent-stop" },
+  ]) {
+    const { state, ledger } = replay([{ session: S, ...fields } as EngineEvent]);
+    assert.equal(state.agents.size, 0);
+    assert.equal(state.sessionEnvironment.size, 0);
+    assert.equal(state.sessionEngine.size, 0);
+    assert.equal(ledger.size, 0);
+  }
+});
+
+test("a model changed after the quiet sweep removed the villager is there when it returns", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "old-model" },
+    { kind: "turn-start", session: S, prompt: "hi" },
+    { kind: "turn-end", session: S },
+  ]);
+  sweepEngineSessions(state, ledger, now + 10_000, () => 1000);
+  assert.equal(state.agents.has(S), false);
+  applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, model: "new-model" }, now + 10_100);
+  assert.equal(ledger.size, 0);
+  applyEngineEvent(state, ledger, CTX, { kind: "turn-start", session: S, prompt: "again" }, now + 10_200);
+  assert.equal(state.agents.get(S)?.model, "new-model");
+  assert.equal(engineDetails(ledger, S)?.model, "new-model");
+});
+
+test("facts for unknown villagers leave nothing for the sweep to collect", () => {
+  for (const fields of [{ kind: "reply", text: "hello" }, { kind: "usage", outputTokens: 3 }, { kind: "resumed" }, { kind: "subagent-stop", agent: "child" }]) {
+    const { state, ledger } = replay([{ session: S, ...fields } as EngineEvent]);
+    assert.equal(ledger.size, 0);
+    assert.equal(state.sessionEnvironment.size, 0);
+    assert.equal(state.sessionEngine.size, 0);
+  }
+});
+
+test("model words separated by tabs and newlines stay apart", () => {
+  const { ledger } = replay([{ kind: "session-start", session: S, model: "gpt\t6\nmini‮" }]);
+  assert.equal(engineDetails(ledger, S)?.model, "gpt 6 mini");
+});
+
+test("an event that is not an object is ignored", () => {
+  for (const raw of [null, undefined, "session-start", 7, []]) {
+    const { state, ledger } = replay([raw as unknown as EngineEvent]);
+    assert.equal(state.agents.size, 0);
+    assert.equal(ledger.size, 0);
+  }
+});
+
+test("a helper's usage while its session is away leaves the session's model alone", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "mine" },
+    { kind: "turn-end", session: S },
+  ]);
+  sweepEngineSessions(state, ledger, now + 10_000, () => 1000);
+  applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, agent: "child", model: "helper-model" }, now + 10_100);
+  applyEngineEvent(state, ledger, CTX, { kind: "turn-start", session: S, prompt: "again" }, now + 10_200);
+  assert.equal(state.agents.get(S)?.model, "mine");
+});
+
+test("token fields that are not safe whole numbers refuse the whole usage event", () => {
+  const { state, ledger, now } = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model: "m1" }]);
+  for (const fields of [{ contextTokens: "9" }, { outputTokens: -5 }, { outputTokens: Number.NaN }, { contextTokens: Infinity }, { outputTokens: {} }, { contextTokens: 1e308 }, { outputTokens: 0.25 }]) {
+    applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, model: "m2", ...fields } as unknown as EngineEvent, now + 1);
+    assert.equal(state.agents.get(S)!.model, "m1");
+    assert.equal(engineDetails(ledger, S)?.model, "m1");
+    assert.equal(engineDetails(ledger, S)?.contextTokens, null);
+    assert.equal(engineDetails(ledger, S)?.outputTokens, 0);
+  }
+});
+
+test("written tokens stay safe integers however much is reported", () => {
+  const { ledger } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo" },
+    { kind: "usage", session: S, outputTokens: Number.MAX_SAFE_INTEGER },
+    { kind: "usage", session: S, outputTokens: Number.MAX_SAFE_INTEGER },
+  ]);
+  assert.equal(engineDetails(ledger, S)!.outputTokens, Number.MAX_SAFE_INTEGER);
+});
+
+test("token fields only matter on a usage event, and null means none", () => {
+  const { state, ledger } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "m1", contextTokens: null } as unknown as EngineEvent,
+    { kind: "usage", session: S, model: "m2", contextTokens: null, outputTokens: null } as unknown as EngineEvent,
+  ]);
+  assert.equal(state.agents.get(S)?.model, "m2");
+  assert.equal(engineDetails(ledger, S)?.contextTokens, null);
+  assert.equal(engineDetails(ledger, S)?.outputTokens, 0);
+  const odd = replay([{ kind: "session-start", session: S, cwd: "/work/demo", contextTokens: "lots" } as unknown as EngineEvent]);
+  assert.equal(odd.state.agents.has(S), true);
+});
+
+test("U+FEFF in a model is dropped, and a next-line character separates words", () => {
+  const { ledger } = replay([{ kind: "session-start", session: S, model: "gpt\uFEFF6\u0085mini" }]);
+  assert.equal(engineDetails(ledger, S)?.model, "gpt6 mini");
+});
+
+test("another engine or village cannot change the model of a swept session", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "mine" },
+    { kind: "turn-end", session: S },
+  ]);
+  sweepEngineSessions(state, ledger, now + 10_000, () => 1000);
+  applyEngineEvent(state, ledger, { engine: "other", environment: "elsewhere" }, { kind: "usage", session: S, model: "theirs" }, now + 10_100);
+  applyEngineEvent(state, ledger, { engine: "test", environment: "another-village" }, { kind: "usage", session: S, model: "theirs" }, now + 10_200);
+  applyEngineEvent(state, ledger, CTX, { kind: "turn-start", session: S, prompt: "again" }, now + 10_300);
+  assert.equal(state.agents.get(S)?.model, "mine");
+});
+
+test("another engine's turn-start or session-start cannot change a swept session's model either", () => {
+  for (const kind of ["turn-start", "session-start"] as const) {
+    const { state, ledger, now } = replay([
+      { kind: "session-start", session: S, cwd: "/work/demo", model: "mine" },
+      { kind: "turn-end", session: S },
+    ]);
+    sweepEngineSessions(state, ledger, now + 10_000, () => 1000);
+    applyEngineEvent(state, ledger, { engine: "other", environment: "elsewhere" }, { kind, session: S, cwd: "/work/demo", model: "theirs" }, now + 10_100);
+    applyEngineEvent(state, ledger, CTX, { kind: "turn-start", session: S, prompt: "again" }, now + 10_200);
+    assert.equal(state.sessionEngine.get(S)?.model, "mine");
+    assert.equal(state.agents.get(S)?.model, "mine");
+  }
+});
+
+test("an oversized model is ignored, valid session or not, and the rest of the event still applies", () => {
+  const big = " \u200E".repeat(500_000);
+  const { state, ledger } = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model: big + "gpt-6" }]);
+  assert.equal(engineDetails(ledger, S)?.model, null);
+  assert.equal(state.agents.get(S)?.model ?? null, null);
+  assert.ok(state.agents.has(S));
+  const plain = replay([{ kind: "session-start", session: S, model: "m".repeat(1_000_000) }]);
+  assert.equal(engineDetails(plain.ledger, S)?.model, null);
+  for (const event of [{ kind: "session-start", session: "bad session", model: big }, { kind: "session-start", session: S, agent: "bad agent", model: big }] as EngineEvent[]) {
+    const fresh = createState();
+    assert.deepEqual(applyEngineEvent(fresh, createLedger(), CTX, event, 1), []);
+    assert.equal(fresh.agents.size, 0);
+  }
+});
+
+test("a claude session's model cannot be set by a posted event", () => {
+  const state = createState();
+  const ledger = createLedger();
+  applyEvent(state, { hook_event_name: "SessionStart", session_id: S, cwd: "/work/demo", source: "startup" } as never, 1000);
+  state.sessionEnvironment.set(S, "elsewhere");
+  const before = state.agents.get(S)?.model ?? null;
+  assert.ok(state.agents.has(S));
+  applyEngineEvent(state, ledger, CTX, { kind: "usage", session: S, model: "evil" }, 1100);
+  applyEngineEvent(state, ledger, CTX, { kind: "turn-start", session: S, prompt: "x", model: "evil" }, 1200);
+  assert.equal(state.agents.get(S)?.model ?? null, before);
+  assert.equal(state.sessionEngine.has(S), false);
+});
+
+test("a null optional field is treated as absent, not as a malformed event", () => {
+  const { state, ledger } = replay([
+    { kind: "session-start", session: S, cwd: null, title: null } as unknown as EngineEvent,
+    { kind: "turn-start", session: S, prompt: "hi", reason: null } as unknown as EngineEvent,
+  ]);
+  assert.ok(state.agents.has(S));
+  assert.equal(engineDetails(ledger, S)?.lastPrompt, "hi");
+  const bad = replay([{ kind: "session-start", session: S, cwd: 5 } as unknown as EngineEvent]);
+  assert.equal(bad.state.agents.has(S), false);
+});
+
+test("a helper's usage and reply before its start event are kept for when it starts", () => {
+  const { state, ledger } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo" },
+    { kind: "usage", session: S, agent: "h1", contextTokens: 10, outputTokens: 5 },
+    { kind: "reply", session: S, agent: "h1", text: "early" },
+    { kind: "subagent-start", session: S, agent: "h1" },
+  ]);
+  const id = subagentKey(S, "h1");
+  assert.ok(state.agents.has(id));
+  const details = engineDetails(ledger, id);
+  assert.equal(details?.outputTokens, 5);
+  assert.equal(details?.contextTokens, 10);
+  assert.equal(details?.lastMessage, "early");
+  // With no parent villager, nothing is kept.
+  const orphan = replay([{ kind: "usage", session: "nobody", agent: "h1", outputTokens: 5 }]);
+  assert.equal(orphan.ledger.size, 0);
+});
+
+test("a swept session stays its engine's across a restart", () => {
+  const { state, ledger, now } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "mine" },
+    { kind: "turn-end", session: S },
+  ]);
+  sweepEngineSessions(state, ledger, now + 10_000, () => 1000);
+  assert.equal(state.agents.has(S), false);
+  const fresh = createState();
+  restoreState(fresh, saveState(state, now + 10_000, () => true), now + 11_000, () => true);
+  assert.equal(fresh.sessionEngine.get(S)?.engine, "test");
+  assert.equal(fresh.sessionEnvironment.get(S), "elsewhere");
+  applyEngineEvent(fresh, createLedger(), { engine: "other", environment: "elsewhere" }, { kind: "session-start", session: S, cwd: "/work/demo", model: "theirs" }, now + 12_000);
+  assert.equal(fresh.sessionEngine.get(S)?.model, "mine");
+});
+
+test("a restored session still belongs to the engine and village that posted it", () => {
+  const { state, now } = replay([
+    { kind: "session-start", session: S, cwd: "/work/demo", model: "mine" },
+    { kind: "turn-end", session: S },
+  ]);
+  const fresh = createState();
+  const ledger = createLedger();
+  restoreState(fresh, saveState(state, now, () => true), now + 1000, () => true);
+  assert.equal(fresh.sessionEngine.get(S)?.engine, "test");
+  applyEngineEvent(fresh, ledger, { engine: "other", environment: "elsewhere" }, { kind: "usage", session: S, model: "theirs" }, now + 1100);
+  applyEngineEvent(fresh, ledger, { engine: "test", environment: "another-village" }, { kind: "usage", session: S, model: "theirs" }, now + 1200);
+  assert.equal(fresh.agents.get(S)?.model, "mine");
+  assert.equal(fresh.sessionEngine.get(S)?.engine, "test");
+  applyEngineEvent(fresh, ledger, CTX, { kind: "usage", session: S, model: "mine-2" }, now + 1300);
+  assert.equal(fresh.agents.get(S)?.model, "mine-2");
+});
+
+test("a restored session keeps its model, and a saved engine or model that is not a string is not trusted", () => {
+  const { state, now } = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model: "mine" }]);
+  const fresh = createState();
+  restoreState(fresh, saveState(state, now, () => true), now + 1000, () => true);
+  assert.equal(fresh.sessionEngine.get(S)?.model, "mine");
+  const saved = JSON.parse(saveState(state, now, () => true));
+  const make = (patch: Record<string, unknown>) => {
+    const copy = JSON.parse(JSON.stringify(saved));
+    Object.assign(copy.agents.find((agent: { id: string }) => agent.id === S), patch);
+    const next = createState();
+    restoreState(next, JSON.stringify(copy), now + 1000, () => true);
+    return next;
+  };
+  assert.equal(make({ engine: "claude" }).sessionEngine.has(S), false);
+  assert.equal(make({ engine: 7 }).sessionEngine.has(S), false);
+  assert.equal(make({ engine: {} }).sessionEngine.has(S), false);
+  assert.equal(make({ model: 5 }).sessionEngine.get(S)?.model, null);
+});
+
+test("a model longer than the window is not kept, so none of it is half cleaned", () => {
+  const window = 4096;
+  for (const model of ["gpt-6" + "\u200E".repeat(window), "😀" + " ".repeat(window - 6) + "gpt-6", "x".repeat(window + 1)]) {
+    const { state, ledger } = replay([{ kind: "session-start", session: S, cwd: "/work/demo", model }]);
+    assert.equal(engineDetails(ledger, S)?.model, null);
+    assert.equal(state.agents.get(S)?.model ?? null, null);
+  }
+  const edge = replay([{ kind: "session-start", session: S, model: "😀".repeat(window / 2) }]);
+  assert.doesNotMatch(engineDetails(edge.ledger, S)?.model ?? "", /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
 });
