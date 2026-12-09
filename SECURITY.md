@@ -170,6 +170,14 @@ web. A fix for a villager is a draft, sent as your message when you press
 Send. An issue report from a villager is given to him as information, not
 instruction, and he looks into at most six an hour unprompted.
 
+**The Lorekeeper** is the least able resident. His session has no built-in
+tools at all (no files, no web) and no connectors; his own six tools read the
+Chronicle, the village as it stands and the village record, and none of them
+writes. He cannot change a figure, grant an achievement, draft or send
+anything. Every number in the Chronicle is counted by the hub's own code, not
+by a model. The daily entry he may be asked to write is text shown to you in
+the Chronicle window and is not fed to any other resident.
+
 **The Messenger** can send without asking only to you, on Slack, to the one
 account you confirmed is yours. He can only propose the account Slack itself
 reports the connector is signed in as, and such a message may carry nothing
@@ -218,6 +226,12 @@ login only.
   nothing leaves without your approval, and why you should read a draft before
   sending it, including who it is addressed to.
 - **What you approve is on you.** A sent message goes out as you.
+- **The Chronicle is kept on disk** per environment, in
+  `<config dir>/agentville/stats.json`, readable only by you: counts, the
+  folders of projects worked in, and the times achievements were earned. It
+  holds no prompt or reply text, so it is kept even where the village record
+  is switched off. The Lorekeeper, where switched on, sends what he reads of
+  it and of the village record to the model provider.
 - **The hub keeps the village on disk** so a restart does not forget it:
   `data/village.json`, readable only by you, holds each villager's folder,
   state, what it left running, and the start of what it was last asked. An

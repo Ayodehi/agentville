@@ -5,8 +5,8 @@ import * as Phaser from "phaser";
 import { chimneyTop, flagBase } from "./placeholderMap.ts";
 import { BUILDINGS, PAINTED_CHIMNEYS, PLAZA, POND, WORLD, doorOf } from "./villageData.ts";
 
-const PUFF = "ambient-puff";
-const DROP = "ambient-drop";
+export const PUFF = "ambient-puff";
+export const DROP = "ambient-drop";
 const BIRD = "ambient-bird";
 const BIRD_CELL = 2;
 const birdTexture = (kind: number, frame: number): string => `${BIRD}-${kind}-${frame}`;
@@ -180,6 +180,25 @@ function addFlags(scene: Phaser.Scene): void {
   });
 }
 
+/** A bird in the air, and how to send it off in a hurry. */
+interface Flying {
+  bird: Phaser.GameObjects.Image;
+  flee: (fromX: number, fromY: number) => void;
+}
+const flying = new Set<Flying>();
+
+/**
+ * Startle the birds: if one is under this point, it and those flying with it
+ * break away from it at speed. Says where the bird was, or null if none was hit.
+ */
+export function startleBirds(x: number, y: number): { x: number; y: number } | null {
+  const hit = [...flying].find((one) => Math.hypot(one.bird.x - x, one.bird.y - y) < 26);
+  if (!hit) return null;
+  const at = { x: hit.bird.x, y: hit.bird.y };
+  for (const one of [...flying]) if (Math.hypot(one.bird.x - at.x, one.bird.y - at.y) < 170) one.flee(x, y + 40);
+  return at;
+}
+
 function addBirds(scene: Phaser.Scene): void {
   const launch = (): void => {
     const leftToRight = Math.random() < 0.5;
@@ -198,19 +217,30 @@ function addBirds(scene: Phaser.Scene): void {
         .setDepth(DEPTH.bird)
         .setRotation(Math.atan2(endY - startY, endX - startX));
       let frame = i % 2;
-      const flap = scene.time.addEvent({ delay: 150 + Math.random() * 40, loop: true, callback: () => bird.setTexture(birdTexture(kind, (frame ^= 1))) });
-      scene.tweens.add({
-        targets: bird,
-        x: endX,
-        y: endY,
-        duration: 15000 + Math.random() * 7000,
-        onUpdate: () => shadow.setPosition(bird.x + SHADOW.x, bird.y + SHADOW.y),
-        onComplete: () => {
+      let flap = scene.time.addEvent({ delay: 150 + Math.random() * 40, loop: true, callback: () => bird.setTexture(birdTexture(kind, (frame ^= 1))) });
+      const one: Flying = {
+        bird,
+        flee: (fromX, fromY) => {
+          // Away from whatever startled it, wings beating fast, and off the map.
+          flying.delete(one);
+          scene.tweens.killTweensOf(bird);
           flap.remove();
-          shadow.destroy();
-          bird.destroy();
+          flap = scene.time.addEvent({ delay: 60, loop: true, callback: () => bird.setTexture(birdTexture(kind, (frame ^= 1))) });
+          const away = Math.atan2(bird.y - fromY, bird.x - fromX) + (Math.random() - 0.5) * 0.9;
+          const far = WORLD.width;
+          bird.setRotation(away);
+          scene.tweens.add({ targets: bird, x: bird.x + Math.cos(away) * far, y: bird.y + Math.sin(away) * far, duration: 2600, ease: "Quad.easeIn", onUpdate: follow, onComplete: land });
         },
-      });
+      };
+      const follow = (): void => void shadow.setPosition(bird.x + SHADOW.x, bird.y + SHADOW.y);
+      const land = (): void => {
+        flying.delete(one);
+        flap.remove();
+        shadow.destroy();
+        bird.destroy();
+      };
+      flying.add(one);
+      scene.tweens.add({ targets: bird, x: endX, y: endY, duration: 15000 + Math.random() * 7000, onUpdate: follow, onComplete: land });
     }
     scene.time.delayedCall(5000 + Math.random() * 9000, launch);
   };

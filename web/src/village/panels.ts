@@ -9,6 +9,7 @@ import { parseMarkdown, plainText } from "./markdown.ts";
 import { markdownLength, renderMarkdown } from "./markdownView.ts";
 import { compactNumber, duration } from "./selection.ts";
 import { ON_THIS_MACHINE } from "../key.ts";
+import { PLACE_NAME, type Place } from "../../../shared/places.ts";
 
 const STATUS_WORD: Record<Agent["status"], string> = {
   working: "Working",
@@ -147,10 +148,18 @@ export class Panels {
 
   /** Fold the party list down to its title bar, or open it again. The choice is remembered. */
   /** A way into this resident's page of the Settings panel. */
-  private settingsLink(tab: "mayor" | "messenger" | "tinker"): HTMLElement {
+  private settingsLink(tab: "mayor" | "messenger" | "tinker" | "lorekeeper"): HTMLElement {
     const link = el("button", "settings-link", "Settings →");
     link.type = "button";
     link.addEventListener("click", () => window.dispatchEvent(new CustomEvent("agentville:settings", { detail: tab })));
+    return link;
+  }
+
+  /** The way to the book itself, from its keeper. */
+  private chronicleLink(): HTMLElement {
+    const link = el("button", "settings-link", "Open the Chronicle →");
+    link.type = "button";
+    link.addEventListener("click", () => window.dispatchEvent(new CustomEvent("agentville:chronicle")));
     return link;
   }
 
@@ -216,6 +225,7 @@ export class Panels {
     }
     const messenger = agent.kind === "resident" && agent.agentType === "messenger";
     const tinker = agent.kind === "resident" && agent.agentType === "tinker";
+    const lorekeeper = agent.kind === "resident" && agent.agentType === "lorekeeper";
 
     if (this.renaming) return this.say(agent, character, details?.lastMessage ?? null);
 
@@ -230,7 +240,7 @@ export class Panels {
     title.append(
       name,
       ...(agent.nickname && agent.kind !== "resident" ? [el("span", "", [agent.name, agent.project].filter((part, i, all) => part && all.indexOf(part) === i).join(" · "))] : []),
-      el("span", "", agent.kind === "resident" ? (messenger ? "Carrier of messages" : tinker ? "Mender of what breaks" : "Keeper of the village record") : character ? `${character.name} · ${POOL_WORD[character.pool] ?? character.pool}` : "Resident"),
+      el("span", "", agent.kind === "resident" ? (messenger ? "Carrier of messages" : tinker ? "Mender of what breaks" : lorekeeper ? "Keeper of the Chronicle" : "Watcher over the village") : character ? `${character.name} · ${POOL_WORD[character.pool] ?? character.pool}` : "Resident"),
       el("span", `state ${stateClass(agent, now)}`, stateWord(agent, now)),
     );
     head.append(portrait(character, 60), title);
@@ -269,6 +279,17 @@ export class Panels {
       fact("Tokens", `${compactNumber(details.contextTokens)} in context · ${compactNumber(details.outputTokens)} written`);
     }
     fact("Here for", duration(now - agent.startedAt));
+    // Its tally in the Chronicle for this visit.
+    const visit = details?.visit;
+    if (visit && (visit.counters.turns > 0 || visit.counters.tools > 0)) {
+      const c = visit.counters;
+      const places = (Object.entries(c.byPlace) as Array<[Place, number]>).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      fact("This visit", [`${c.turns} turn${c.turns === 1 ? "" : "s"}`, `${c.tools} tool call${c.tools === 1 ? "" : "s"}`, c.helpers > 0 ? `${c.helpers} helper${c.helpers === 1 ? "" : "s"}` : "", c.failures > 0 ? `${c.failures} failure${c.failures === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "));
+      if (places.length > 0) fact("Worked at", places.map(([place, n]) => `${PLACE_NAME[place]} ${n}`).join(" · "));
+      if (c.waits > 0) fact("Waited on you", `${c.waits} time${c.waits === 1 ? "" : "s"}, ${duration(c.waitSeconds * 1000)} in all`);
+      if (c.tokens > 0) fact("Written", `${compactNumber(c.tokens)} tokens`);
+      if (visit.titles.length > 0) fact("Titles", visit.titles.map((title) => title.name).join(" · "));
+    }
 
     const log = el("ol", "actions");
     for (const item of actions) {
@@ -304,18 +325,18 @@ export class Panels {
       ...(messenger ? this.messengerSections(details) : []),
       ...(details?.manage ? this.manageSection(agent, details.manage) : []),
       ...(tinker ? this.issueSections(agent, details?.issues ?? []) : []),
-      ...(agent.kind === "resident" && !messenger && !tinker ? [el("h3", "", "My briefing"), marked("briefing", details?.briefing || "Nothing to report yet. Ask me about any villager.")] : []),
+      ...(agent.kind === "resident" && !messenger && !tinker && !lorekeeper ? [el("h3", "", "My briefing"), marked("briefing", details?.briefing || "Nothing to report yet. Ask me about any villager.")] : []),
       ...(agent.kind === "resident" && details?.proposedNotes !== undefined ? [this.proposal(agent, details.proposedNotes)] : []),
-      ...(agent.kind === "resident" && !messenger && !tinker ? this.taskSections(agent, details?.tasks ?? []) : []),
+      ...(agent.kind === "resident" && !messenger && !tinker && !lorekeeper ? this.taskSections(agent, details?.tasks ?? []) : []),
       ...(mail.length > 0 ? [el("h3", "", "Mail"), post] : []),
-      ...(agent.kind === "resident" ? [this.settingsLink(messenger ? "messenger" : tinker ? "tinker" : "mayor")] : []),
+      ...(agent.kind === "resident" ? [...(lorekeeper ? [this.chronicleLink()] : []), this.settingsLink(messenger ? "messenger" : tinker ? "tinker" : lorekeeper ? "lorekeeper" : "mayor")] : []),
       ...(agent.kind === "resident" ? [] : [el("h3", "", "Recent"), actions.length > 0 ? log : el("p", "empty", "Nothing seen yet.")]),
       ...(day.childElementCount > 0 ? [el("h3", "", "Earlier today"), day] : []),
     );
 
     // Only a main session can be spoken to.
     this.form.hidden = agent.kind === "subagent" || agent.status === "done";
-    this.input.placeholder = messenger ? "Ask the Messenger to send something…" : tinker ? "Tell the Tinkerer what is wrong…" : agent.kind === "resident" ? "Ask the Mayor…" : `Speak to ${displayName(agent)}…`;
+    this.input.placeholder = messenger ? "Ask the Messenger to send something…" : tinker ? "Tell the Tinkerer what is wrong…" : lorekeeper ? "Ask the Lorekeeper about the Chronicle…" : agent.kind === "resident" ? "Ask the Mayor…" : `Speak to ${displayName(agent)}…`;
 
     this.say(agent, character, details?.lastMessage ?? null);
   }
