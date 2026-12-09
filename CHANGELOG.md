@@ -139,6 +139,14 @@ Notable changes to Agentville. The format follows
   the browser with `xdg-open`, and `npm run shot` finds Chrome or Chromium on
   the `PATH` (or at `AGENTVILLE_CHROME`). If the notifier is not installed the
   hub says so once instead of on every wait. CI also runs on Ubuntu.
+- Start at login on Linux: `npm run service -- install|uninstall|status`
+  manages a systemd user service for the hub. It runs node by a full path found
+  at install time, so it works on NixOS too. Install waits a few seconds and
+  says so if the hub did not stay up (a hub already running in a terminal
+  holds the port). The unit goes where the user manager looks, a relative
+  `CLAUDE_CONFIG_DIR` is made absolute, `DISPLAY` and `WAYLAND_DISPLAY` are
+  carried so notifications and `xdg-open` can reach the screen, and uninstall
+  stops the service even if the unit file is already gone.
 
 ### Fixed
 
