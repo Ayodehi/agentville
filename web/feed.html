@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14121f" />
     <title>Agentville</title>
     <style>
       :root {
@@ -33,7 +34,7 @@
         display: flex;
         align-items: baseline;
         gap: 1.5rem;
-        padding: 0.7rem 1rem;
+        padding: calc(0.7rem + env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) 0.7rem max(1rem, env(safe-area-inset-left, 0px));
         border-bottom: 3px double var(--gold);
         background: var(--panel);
       }
@@ -128,6 +129,36 @@
       .item.kind-honour .text { color: #ffd76a; }
       .item.kind-spawn .text, .item.kind-finish .text { color: var(--gold); }
       .item.kind-session .text, .item.kind-prompt .text { color: var(--dim); }
+      /*
+       * Narrower than a laptop: each crier line is time and name over what happened.
+       * A phone's own screen or a foldable's cover screen: one column as well, the
+       * residents above the crier. Laid out by width alone, like the village, so
+       * folding and unfolding needs no reload.
+       */
+      @media (width < 1100px) {
+        header {
+          flex-wrap: wrap; align-items: center; row-gap: 0.2rem; column-gap: 1rem;
+          padding: calc(0.4rem + env(safe-area-inset-top, 0px)) max(0.8rem, env(safe-area-inset-right, 0px)) 0.4rem max(0.8rem, env(safe-area-inset-left, 0px));
+        }
+        header a { min-height: 44px; display: inline-flex; align-items: center; }
+        .agent { min-height: 44px; }
+        #talk-close { min-height: 44px; }
+        main { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+        .item { grid-template-columns: auto minmax(0, 1fr); gap: 0 0.6rem; padding: 0.3rem max(0.8rem, env(safe-area-inset-right, 0px)) 0.3rem 0.8rem; }
+        .item .text { grid-column: 1 / -1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+        .item + .item { border-top: 1px solid var(--line); }
+      }
+      @media (width < 560px) {
+        h1, #counts { display: none; }
+        main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, 1fr); }
+        /* Older browsers have no dvh and drop that line, keeping the vh. */
+        main > section:first-child { max-height: 38vh; max-height: 38dvh; }
+        section + section { border-left: 0; border-top: 3px double var(--gold); }
+        .item { padding-left: max(0.8rem, env(safe-area-inset-left, 0px)); }
+        #talk { width: 100%; border-left: 0; }
+        .turn.by-user { margin-left: 8%; }
+        .turn.by-agent { margin-right: 0; }
+      }
     </style>
   </head>
   <body>

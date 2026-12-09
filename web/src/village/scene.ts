@@ -3,6 +3,7 @@
 import * as Phaser from "phaser";
 import { CELL_H, CELL_W, type CharacterManifest } from "../../../shared/characters.ts";
 import { addAmbient } from "./ambient.ts";
+import { DOUBLE_TAP_MS, Gesture, pinchStep, tapSlop, type Touches } from "./pinch.ts";
 import { addFestiveLights } from "./festive.ts";
 import { Sky } from "./weather.ts";
 import { isLook, lookOf, seasonOfLook, type Look } from "../../../shared/season.ts";
@@ -51,6 +52,16 @@ export class VillageScene extends Phaser.Scene {
   private labelTop = 0;
   private allLabels = false;
   private hovered: string | null = null;
+  /** Where two fingers were at the last step of a pinch; null when there is no pinch. */
+  private pinching: Touches | null = null;
+  /** True when a finger dropped out of the pinch: the next two-finger step starts afresh rather than from where they were. */
+  private pinchStale = false;
+  /** Whether a lift is a tap, a double tap, or the end of a pinch. */
+  private gesture = new Gesture();
+  /** A touch tap on empty ground waits out the double-tap window before it lets go of the selection. */
+  private pendingPick: Phaser.Time.TimerEvent | null = null;
+  /** The world point in the middle of the view at the last frame, kept through a change of window size. */
+  private centre = { x: 0, y: 0 };
   private keys?: Record<"up" | "down" | "left" | "right" | "w" | "a" | "s" | "d", Phaser.Input.Keyboard.Key>;
 
   constructor() {
@@ -216,14 +227,9 @@ export class VillageScene extends Phaser.Scene {
     this.allLabels = MAP_IMAGE === null;
     this.showLabels();
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      const at = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const over = BUILDINGS.find(
-        (b) => Math.abs(at.x - b.x) <= b.w / 2 + 10 && at.y <= b.y + 15 && at.y >= b.y - b.h - 40,
-      );
-      const id = over?.id ?? null;
-      if (id === this.hovered) return;
-      this.hovered = id;
-      this.showLabels();
+      // A finger only moves while it is down, dragging the map: names follow a tap instead (see setUpCamera).
+      if (pointer.wasTouch) return;
+      this.showLabelAt(pointer.x, pointer.y);
     });
     this.input.keyboard?.on("keydown-L", () => {
       this.allLabels = !this.allLabels;
@@ -246,6 +252,16 @@ export class VillageScene extends Phaser.Scene {
       name!.setScale(scale).setY(y);
       purpose!.setScale(scale).setY(y);
     }
+  }
+
+  /** Show the name of the building at this point of the screen, if there is one. */
+  private showLabelAt(screenX: number, screenY: number): void {
+    const at = this.cameras.main.getWorldPoint(screenX, screenY);
+    const over = BUILDINGS.find((b) => Math.abs(at.x - b.x) <= b.w / 2 + 10 && at.y <= b.y + 15 && at.y >= b.y - b.h - 40);
+    const id = over?.id ?? null;
+    if (id === this.hovered) return;
+    this.hovered = id;
+    this.showLabels();
   }
 
   /**
@@ -301,19 +317,83 @@ export class VillageScene extends Phaser.Scene {
     const camera = this.cameras.main;
     camera.setBounds(0, 0, WORLD.width, WORLD.height);
     this.fitToScreen(true);
-    this.scale.on(Phaser.Scale.Events.RESIZE, () => this.fitToScreen(false));
+    // A new window size (a phone folded or unfolded, a panel beside the map) keeps the same spot in the middle of the view.
+    this.scale.on(Phaser.Scale.Events.RESIZE, () => {
+      const { x, y } = this.centre;
+      this.fitToScreen(false);
+      if (x > 0 || y > 0) camera.centerOn(x, y);
+    });
+
+    // A second finger makes the gesture a pinch until every finger is up; the first finger down alone starts a new one.
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      // A mouse is pointers[0], not one of the finger slots: a press with it always starts a fresh gesture.
+      if (!pointer.wasTouch) return this.gesture.down(1);
+      this.gesture.down([this.input.pointer1, this.input.pointer2].filter((p) => p?.isDown).length);
+    });
 
     // A press and release without moving is a click on a resident (or on nothing).
     this.input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
-      if (Math.hypot(pointer.upX - pointer.downX, pointer.upY - pointer.downY) > 5) return;
+      const lift = this.gesture.lift(
+        { touch: pointer.wasTouch, canceled: pointer.wasCanceled, downX: pointer.downX, downY: pointer.downY, upX: pointer.upX, upY: pointer.upY, at: pointer.upTime },
+        this.pinching !== null,
+      );
+      // Lifting the fingers after a pinch is not a tap. Phaser can mark both fingers up before either
+      // event is sent, so this is decided by the gesture as a whole, not by what is still down.
+      if (lift === "pinch") {
+        if (!this.input.pointer1.isDown && !this.input.pointer2?.isDown) this.pinching = null;
+        this.pinchStale = true;
+        return;
+      }
+      if (lift === "nothing") return;
+      // Double tap: in on that spot, or back out to the whole village when already well in.
+      if (lift === "double-tap") {
+        this.cancelPendingPick();
+        this.letGo();
+        // Back out once well in; MAX_ZOOM caps how far in "well in" can be on a big screen.
+        if (camera.zoom >= Math.min(this.minZoom * 2.5, MAX_ZOOM)) this.fitToScreen(true);
+        else this.zoomAt(pointer.upX, pointer.upY, camera.zoom * 2);
+        return;
+      }
       const at = camera.getWorldPoint(pointer.upX, pointer.upY);
-      this.onPick?.(this.residents?.pick(at.x, at.y) ?? null);
+      const picked = this.residents?.pick(at.x, at.y) ?? null;
+      // With no hover on a touch screen, tapping a building shows its name.
+      if (pointer.wasTouch && picked === null) this.showLabelAt(pointer.upX, pointer.upY);
+      // A tap may be the first of a double tap to zoom: wait it out before changing the selection
+      // (picking another resident clears the reply), so a half-typed reply is not lost to a zoom.
+      if (pointer.wasTouch) {
+        this.pendingPick?.remove();
+        this.pendingPick = this.time.delayedCall(DOUBLE_TAP_MS, () => {
+          this.pendingPick = null;
+          this.onPick?.(picked);
+        });
+        return;
+      }
+      this.cancelPendingPick();
+      this.onPick?.(picked);
     });
 
     // Drag to pan. Taking the camera by hand stops it following anyone.
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.isDown) return;
-      if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) > 5) this.following = null;
+      // Two fingers: pinch to zoom, and move them together to pan.
+      const a = this.input.pointer1;
+      const b = this.input.pointer2;
+      if (a?.isDown && b?.isDown) {
+        const now = { ax: a.x, ay: a.y, bx: b.x, by: b.y };
+        if (this.pinching && !this.pinchStale) {
+          const step = pinchStep(this.pinching, now, camera.zoom);
+          this.zoomAt(step.focusX, step.focusY, step.zoom);
+          camera.scrollX -= step.panX / camera.zoom;
+          camera.scrollY -= step.panY / camera.zoom;
+        }
+        this.pinching = now;
+        this.pinchStale = false;
+        this.letGo();
+        return;
+      }
+      if (this.pinching !== null) this.pinchStale = true;
+      // The finger left on the glass after a pinch does not drag until it is lifted too.
+      if (!pointer.isDown || this.pinching !== null) return;
+      if (Math.hypot(pointer.x - pointer.downX, pointer.y - pointer.downY) > tapSlop(pointer.wasTouch)) this.letGo();
       camera.scrollX -= (pointer.x - pointer.prevPosition.x) / camera.zoom;
       camera.scrollY -= (pointer.y - pointer.prevPosition.y) / camera.zoom;
     });
@@ -339,7 +419,7 @@ export class VillageScene extends Phaser.Scene {
         d: Phaser.Input.Keyboard.KeyCodes.D,
       }) as NonNullable<typeof this.keys>;
       keyboard.on("keydown-G", () => this.toggleWalkGrid());
-      keyboard.on("keydown-ZERO", () => this.fitToScreen(true));
+      keyboard.on("keydown-ZERO", () => this.overview());
       keyboard.on("keydown-PLUS", () => this.zoomAt(camera.width / 2, camera.height / 2, camera.zoom * 1.2));
       keyboard.on("keydown-MINUS", () => this.zoomAt(camera.width / 2, camera.height / 2, camera.zoom / 1.2));
     }
@@ -353,8 +433,22 @@ export class VillageScene extends Phaser.Scene {
     if (reset) camera.centerOn(WORLD.width / 2, WORLD.height / 2);
   }
 
+  /** A choice made since a tap on the map wins over that tap's waiting pick or deselect. */
+  cancelPendingPick(): void {
+    this.pendingPick?.remove();
+    this.pendingPick = null;
+  }
+
+  /** Stop following, and stop any zoom still easing in from follow(), so a zoom by hand is not overwritten. */
+  private letGo(): void {
+    this.following = null;
+    this.tweens.killTweensOf(this.cameras.main);
+  }
+
   private zoomAt(screenX: number, screenY: number, zoom: number): void {
     const camera = this.cameras.main;
+    // A zoom set by hand wins over one still easing in.
+    this.tweens.killTweensOf(camera);
     const next = Phaser.Math.Clamp(zoom, this.minZoom, MAX_ZOOM);
     // The camera zooms about its centre; solve for the scroll that keeps this world point fixed.
     const worldX = camera.scrollX + camera.width / 2 + (screenX - camera.width / 2) / camera.zoom;
@@ -394,12 +488,25 @@ export class VillageScene extends Phaser.Scene {
     return { x: camera.midPoint.x, y: camera.midPoint.y, zoom: camera.zoom, minZoom: this.minZoom };
   }
 
+  /** Zoom in (above 1) or out about the middle of the view, for the on-screen buttons. Like the + and - keys, it keeps following. */
+  zoomBy(factor: number): void {
+    const camera = this.cameras.main;
+    this.zoomAt(camera.width / 2, camera.height / 2, camera.zoom * factor);
+  }
+
+  /** Stop following anyone and show the whole village, as the 0 key does. */
+  overview(): void {
+    this.letGo();
+    this.fitToScreen(true);
+  }
+
   /** Ease the camera over to a resident and keep it in view as it walks; null lets go. */
   follow(id: string | null): void {
     this.following = id;
     // Fully zoomed out the camera cannot move, so step in far enough to centre on them.
     const camera = this.cameras.main;
     const enough = this.minZoom * 1.45;
+    this.tweens.killTweensOf(camera);
     if (id && camera.zoom < enough) this.tweens.add({ targets: camera, zoom: enough, duration: 450, ease: "Sine.easeOut" });
   }
 
@@ -407,6 +514,7 @@ export class VillageScene extends Phaser.Scene {
     this.residents?.update(delta);
     this.sizeLabels();
     const camera = this.cameras.main;
+    this.centre = { x: camera.midPoint.x, y: camera.midPoint.y };
     const target = this.following ? this.residents?.positionOf(this.following) : null;
     if (target) {
       const ease = 1 - Math.exp(-delta / 180);

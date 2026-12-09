@@ -79,6 +79,29 @@ says "View only" in the header.
 - The town crier, a plain list of residents and events, is at `/feed.html`. Click a resident there to read its conversation.
 - A village of made-up residents is at `/?demo=12&busy`.
 
+### On a phone or a tablet
+
+The page lays itself out by the width of the screen, with no reload when that
+changes, so folding or unfolding a phone or turning it keeps the selection, the
+map's place and zoom, and anything half-typed.
+
+- Narrower than 560px (a phone, a foldable's cover screen): the map is a strip
+  at the top and the windows are a list under it. "N waiting on you" in the
+  header takes you to each one waiting in turn, and "Village" takes you back.
+- 560px to 1099px (a foldable's inner screen, a small tablet): the map, with
+  the windows in a panel beside it.
+- 1100px and wider: the village as on a computer.
+
+A phone reaches the village through LAN view, which another change adds (the
+hub otherwise listens on this machine only); until then this layout is what a
+narrow browser window gets. Pinch to zoom, drag to look around; double tap to
+zoom in on a spot, or back out when already well in, and on a touch screen
+there are +, - and Fit buttons over the map. Under 1100px the buttons are at
+least 44px tall. Add to Home Screen gives the village its own icon; on an
+iPhone it opens full screen and keeps the view access the browser had (tried
+on an iPhone). Nothing is cached for offline use, so it shows only what the
+hub sends.
+
 ## 4. Optional: more than one environment
 
 If you use several Claude Code config directories (for example with

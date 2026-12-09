@@ -22,8 +22,22 @@ const game = new Phaser.Game({
   backgroundColor: "#14121f",
   pixelArt: true,
   scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" },
+  // Two fingers on a touch screen: pinch to zoom.
+  input: { activePointers: 2 },
   scene: [VillageScene],
 });
+
+// The map's box changes when a phone is folded, unfolded or turned, or when the
+// side panel comes and goes: the canvas follows it at once. The camera keeps its
+// zoom and place; nothing is reloaded, so the selection and anything half-typed stay.
+const gameEl = document.getElementById("game")!;
+// refresh() alone re-sends the size it already had: the parent's box is read only by getParentBounds().
+const refit = (): void => {
+  game.scale.getParentBounds();
+  game.scale.refresh();
+};
+new ResizeObserver(refit).observe(gameEl);
+window.visualViewport?.addEventListener("resize", refit);
 
 // For debugging and for scripts/shot.ts, which exports the map as a layout reference.
 const sound = new Soundscape();
@@ -214,6 +228,8 @@ function render(): void {
   const waiting = all.filter((a) => a.status === "waiting").length;
   waitingEl.hidden = waiting === 0;
   waitingEl.textContent = `${waiting} waiting on you`;
+  waitingEl.title = "Go to the next one waiting on you";
+  document.body.classList.toggle("selecting", selected !== null);
   document.title = waiting > 0 ? `(${waiting}) Agentville` : "Agentville";
   sound.waiting(waiting);
 
@@ -278,7 +294,39 @@ async function loadDetails(): Promise<void> {
   render();
 }
 
+/** On the narrowest screens the windows are a list under the map; a new selection is shown from its top. */
+const panelsEl = document.getElementById("panels")!;
+const narrow = window.matchMedia("(width < 560px)");
+// Each layout keeps its own place in the windows, so folding a phone and unfolding it again comes back to where you were.
+const panelScroll = { narrow: 0, wide: 0 };
+const layout = (): "narrow" | "wide" => (narrow.matches ? "narrow" : "wide");
+let shownLayout = layout();
+// True from a layout flip until its saved place is put back: the scroll events in between come from the browser clamping, not the user.
+let restoring = false;
+panelsEl.addEventListener("scroll", () => {
+  if (!restoring && layout() === shownLayout) panelScroll[shownLayout] = panelsEl.scrollTop;
+});
+narrow.addEventListener("change", () => {
+  shownLayout = layout();
+  restoring = true;
+  requestAnimationFrame(() => {
+    panelsEl.scrollTop = panelScroll[shownLayout];
+    // The scroll event for that assignment is delivered later; let it through only after it has gone.
+    requestAnimationFrame(() => (restoring = false));
+  });
+});
+
+/** Under 1100px a resident's dialogue comes first in the list: show it from the top, now and after the next fold or unfold. */
+function showPanelsFromTop(): void {
+  panelScroll.narrow = 0;
+  panelScroll.wide = 0;
+  if (window.matchMedia("(width < 1100px)").matches) panelsEl.scrollTop = 0;
+}
+
 function select(id: string | null, moveCamera: boolean): void {
+  // A choice made here wins over a tap on the map that was still waiting to pick or deselect.
+  scene()?.cancelPendingPick();
+  if (id !== selected) showPanelsFromTop();
   if (id !== selected) details = null;
   if (id !== selected) history = [];
   if (id !== selected && id !== null) sound.play("select");
@@ -288,6 +336,31 @@ function select(id: string | null, moveCamera: boolean): void {
   render();
   void loadDetails();
 }
+
+// "N waiting on you" takes you to each of them in turn: on a phone it is the quickest way to whoever needs you.
+// These buttons let go of the keyboard after a click, as the help button does: otherwise Space presses them again.
+waitingEl.addEventListener("click", () => {
+  waitingEl.blur();
+  const waitingIds = [...agents.values()].filter((agent) => agent.status === "waiting").sort((a, b) => a.startedAt - b.startedAt).map((agent) => agent.id);
+  select(cycle(waitingIds, selected), true);
+  // The only one waiting may be selected already, with its list scrolled down: its question is still what the button promises.
+  showPanelsFromTop();
+});
+const backEl = document.getElementById("back")!;
+backEl.addEventListener("click", () => {
+  backEl.blur();
+  select(null, false);
+});
+
+// On touch screens: zoom buttons, since a pinch on a cheap panel can stutter.
+document.getElementById("zoom")!.addEventListener("click", (event) => {
+  const button = (event.target as HTMLElement).closest("button");
+  button?.blur();
+  const which = button?.dataset.zoom;
+  if (which === "in") scene()?.zoomBy(1.4);
+  else if (which === "out") scene()?.zoomBy(1 / 1.4);
+  else if (which === "fit") scene()?.overview();
+});
 
 window.setInterval(() => {
   if (selected) void loadDetails();
@@ -505,6 +578,8 @@ const sayToHub = connectHub(
   },
   (connected) => {
     statusEl.textContent = connected ? "Hub connected" : "Hub disconnected. Retrying...";
+    // On a phone the words give way to a dot; the title keeps them for a long press and for a screen reader.
+    statusEl.title = statusEl.textContent;
     statusEl.className = connected ? "up" : "down";
     if (connected) announceNotices();
   },
