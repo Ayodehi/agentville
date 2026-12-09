@@ -39,6 +39,14 @@ Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
   done, under an hourglass; the party list says "Waiting", and its status window
   says on what.
   The Mayor is told the same.
+- **A Chronicle.** The village counts what it does: turns finished, tests
+  run, failures, helpers, how quickly you answer a waiting villager, work done
+  at each building. Open it from the header (or press `C`) for levels, a run
+  of days, records, projects and achievements. Experience comes from outcomes,
+  not from tool calls or tokens. It is one small file per environment on your
+  own machine.
+- **Things to find.** Not everything on the map is scenery. Try clicking
+  on it.
 - **Answer them.** When a session asks for permission to use a tool, or asks
   a multiple-choice question, the same question appears in the village. Allow
   it, refuse it with a reason, or pick your answers there. The terminal's own
@@ -55,7 +63,7 @@ Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
 
 ### The permanent residents (optional, off by default)
 
-Two residents are not sessions of yours. Each is switched on per environment in
+Four residents are not sessions of yours. Each is switched on per environment in
 Settings, and each runs as headless Claude Code sessions under your own login.
 
 - **The Mayor** watches the village, keeps a short briefing, and answers
@@ -75,6 +83,11 @@ Settings, and each runs as headless Claude Code sessions under your own login.
   takes over when a villager keeps failing, or when one the Mayor is managing
   gets stuck. He never changes anything: a fix
   for a villager is a draft you send.
+
+- **The Lorekeeper** keeps the Chronicle. Ask him how this week compares with
+  last, which project fails most, or what you are close to earning. He only
+  reads: the counting is done by the village itself, and he cannot change the
+  book or look outside the village.
 
 The Mayor can also act as **project manager**, if you switch that on. When a
 villager is working through a feature in steps and keeps stopping to ask
@@ -140,6 +153,7 @@ records how it was built and where each piece lives in the code.
 | Tab | Next resident |
 | Esc | Close windows |
 | P | Party list |
+| C | The Chronicle |
 | M | Sound mixer |
 | L | Name labels |
 | H | Help |

@@ -5,6 +5,7 @@ import { hubFetch, isPaired, UNPAIRED } from "./key.ts";
 import { demoAgents, demoDetails, startBusyDemo } from "./village/demo.ts";
 import { Panels } from "./village/panels.ts";
 import { SettingsPanel } from "./village/settings.ts";
+import { ChroniclePanel } from "./village/chronicle.ts";
 import { RESIDENTS_READY, VillageScene } from "./village/scene.ts";
 import { cycle, keepIfPresent } from "./village/selection.ts";
 import { Soundscape, type Channel } from "./village/soundscape.ts";
@@ -241,6 +242,7 @@ function showEnvironment(id: string, remember: boolean): void {
   selected = null;
   details = null;
   settingsPanel.follow();
+  chroniclePanel.follow();
   residents()?.select(null);
   scene()?.follow(null);
   residents()?.apply({ type: "snapshot", environments, agents: [...agents.values()], feed: [], mail: [], asks: [] });
@@ -309,13 +311,38 @@ hint.addEventListener("click", () => {
 // Settings for the environment in view: opened from the header, or from a resident's status window.
 const settingsPanel = new SettingsPanel(document.getElementById("settings")!, () => environment);
 document.getElementById("settings-button")!.addEventListener("click", () => settingsPanel.toggle());
-window.addEventListener("agentville:settings", (event) => settingsPanel.show((event as CustomEvent<"mayor" | "messenger">).detail));
+// The season, weather and time of day held in Settings. Weather and time change at once; the season is another
+// painting, so the page is loaded again, coming back to the same tab.
+const REOPEN = "agentville.reopen-settings";
+settingsPanel.onHeld = (held, changed) => {
+  if (changed !== "weather" && changed !== "time" && scene()?.needsReload(held)) {
+    sessionStorage.setItem(REOPEN, "village");
+    location.reload();
+  } else scene()?.setHeld(held);
+};
+if (sessionStorage.getItem(REOPEN)) {
+  sessionStorage.removeItem(REOPEN);
+  settingsPanel.show("village");
+}
+window.addEventListener("agentville:settings", (event) => settingsPanel.show((event as CustomEvent<"mayor" | "messenger" | "tinker" | "lorekeeper">).detail));
+
+// The Chronicle for the environment in view. It is read when the page opens too, for the buildings' levels on the map.
+const chroniclePanel = new ChroniclePanel(document.getElementById("chronicle")!, () => environment);
+chroniclePanel.onLevels = (levels) => scene()?.setBuildingLevels(levels);
+chroniclePanel.onWorks = (stages) => scene()?.setWorks(stages);
+const chronicleButton = document.getElementById("chronicle-button")!;
+chronicleButton.addEventListener("click", () => {
+  chroniclePanel.toggle();
+  chronicleButton.blur(); // so the next key press goes to the village, not the button
+});
+window.addEventListener("agentville:chronicle", () => chroniclePanel.show());
 
 window.addEventListener("keydown", (event) => {
   const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
   if ((event.key === "h" || event.key === "H") && !typing) foldHint(!hint.classList.contains("folded"));
   if (event.key === "Escape") select(null, false);
   if (event.key === "m" || event.key === "M") void sound.setOn(!sound.settings.on);
+  if ((event.key === "c" || event.key === "C") && !typing && !event.metaKey && !event.ctrlKey) chroniclePanel.toggle();
   if ((event.key === "p" || event.key === "P") && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) panels.toggleParty();
   if (event.key === "Tab") {
     event.preventDefault();
@@ -426,6 +453,8 @@ function receive(message: HubMessage): void {
       feed.push(message.item);
       if (feed.length > FEED_KEPT) feed.splice(0, feed.length - FEED_KEPT);
       if (message.item.environment !== environment) return;
+      // Something was earned: the book has changed.
+      if (message.item.kind === "honour") void chroniclePanel.load();
       break;
     default:
       return;
@@ -438,6 +467,27 @@ function receive(message: HubMessage): void {
 game.events.once(RESIDENTS_READY, () => {
   scene()!.onPick = (id) => select(id, true);
   residents()!.onEvent = (kind, at) => sound.play(kind, at);
+  scene()!.onWeather = (weather) => sound.setWeather(weather);
+  scene()!.onThunder = () => sound.play("thunder");
+  sound.setWeather(scene()!.weatherNow());
+  scene()!.onNight = (darkness) => sound.setNight(darkness);
+  sound.setNight(scene()!.darkness);
+  // A hidden thing: its sound, and a word to the hub the first time, so the Chronicle can count it.
+  const found = new Set<string>();
+  scene()!.onEgg = (id, cue, at) => {
+    sound.play(cue, at);
+    if (demo || !environment) return;
+    // Each environment keeps its own count, and a word the hub did not take is sent again at the next click.
+    const key = `${environment}:${id}`;
+    if (found.has(key)) return;
+    found.add(key);
+    hubFetch(`/environments/${environment}/found/${id}`, { method: "POST" })
+      .then((response) => {
+        if (!response.ok) found.delete(key);
+      })
+      .catch(() => found.delete(key));
+  };
+  void chroniclePanel.load();
   if (demo) {
     const made = demoAgents(demoCount);
     receive({ type: "snapshot", environments: [{ id: "demo", name: "Demo", folder: "" }], agents: made, feed: [], mail: [], asks: [] });

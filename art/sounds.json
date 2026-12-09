@@ -3,7 +3,29 @@
     "id": "ambience",
     "kind": "loop",
     "seconds": 22,
+    "time": "day",
     "prompt": "Calm countryside morning ambience: gentle songbirds, a light breeze through leafy trees, very distant sheep bell, no people, no music, soft and steady"
+  },
+  {
+    "id": "night",
+    "kind": "loop",
+    "seconds": 22,
+    "time": "night",
+    "prompt": "Calm countryside night ambience: soft steady crickets, a light breeze, an owl hooting far off now and then, very quiet and peaceful, no people, no music"
+  },
+  {
+    "id": "rain",
+    "kind": "loop",
+    "seconds": 20,
+    "weather": "rain",
+    "prompt": "Steady rain falling on a village: rain on roof tiles, leaves and a dirt road, a few drips from eaves, even and soothing, no thunder, no voices, no music"
+  },
+  {
+    "id": "wind",
+    "kind": "loop",
+    "seconds": 20,
+    "weather": "wind",
+    "prompt": "A quiet snowy day: soft cold wind moving through bare trees, a faint hush of falling snow, very calm, no voices, no music"
   },
   {
     "id": "forge",
@@ -148,6 +170,78 @@
     "kind": "effect",
     "seconds": 1,
     "prompt": "A crisp parchment letter being unfolded followed by one soft warm chime note, a message being read, short and gentle"
+  },
+  {
+    "id": "honour",
+    "kind": "effect",
+    "seconds": 2.2,
+    "prompt": "A quill scratching one firm line on parchment, then a small bright fanfare of two soft brass notes and a single bell, an entry made in a great book, warm, brief, acoustic"
+  },
+  {
+    "id": "chirp",
+    "kind": "effect",
+    "seconds": 1.2,
+    "prompt": "A small flock of songbirds startled into flight: quick bright chirps and a soft flutter of wings, brief, outdoors, no music"
+  },
+  {
+    "id": "chime",
+    "kind": "effect",
+    "seconds": 1.8,
+    "prompt": "A crystal struck gently: one clear glassy chime with a soft shimmering tail, magical, warm, brief, no music"
+  },
+  {
+    "id": "splash",
+    "kind": "effect",
+    "seconds": 1.2,
+    "prompt": "A small frog plopping into a still pond: one light splash and a few drips, close, brief, no music"
+  },
+  {
+    "id": "shipbell",
+    "kind": "effect",
+    "seconds": 2.0,
+    "prompt": "A small brass ship's bell rung twice at a quiet harbour, clear and warm, light water lapping underneath, brief, no music"
+  },
+  {
+    "id": "clang",
+    "kind": "effect",
+    "seconds": 1.2,
+    "prompt": "A single hammer strike on an anvil with a burst of crackling sparks, bright metallic ring, brief, no music"
+  },
+  {
+    "id": "rustle",
+    "kind": "effect",
+    "seconds": 1.6,
+    "prompt": "A light breeze shaking a blossoming tree, soft leaves rustling and petals falling, gentle, brief, no music"
+  },
+  {
+    "id": "flutter",
+    "kind": "effect",
+    "seconds": 1.6,
+    "prompt": "A handful of bats bursting out of a cave: quick leathery wingbeats and tiny squeaks fading away, brief, no music"
+  },
+  {
+    "id": "thunk",
+    "kind": "effect",
+    "seconds": 0.8,
+    "prompt": "An arrow hitting a straw archery target: a short whistle then a solid thunk and a faint quiver, brief, no music"
+  },
+  {
+    "id": "bubble",
+    "kind": "effect",
+    "seconds": 1.6,
+    "prompt": "A cauldron boiling over: thick bubbles rising and popping with a small hiss of steam, playful, brief, no music"
+  },
+  {
+    "id": "twinkle",
+    "kind": "effect",
+    "seconds": 1.6,
+    "prompt": "A falling star: a quick ascending sparkle of tiny bells with a soft airy shimmer, magical, brief, no music"
+  },
+  {
+    "id": "thunder",
+    "kind": "effect",
+    "seconds": 4,
+    "prompt": "A roll of thunder a little way off: one deep crack fading into a long low rumble over rain, no voices, no music"
   },
   {
     "id": "select",

@@ -26,6 +26,10 @@
     "manage": "tsx scripts/manage.ts",
     "shot": "tsx scripts/shot.ts",
     "characters": "tsx scripts/characters.ts",
+    "lights": "tsx scripts/lights.ts",
+    "works": "tsx scripts/works.ts",
+    "map": "tsx scripts/maps.ts",
+    "glow": "tsx scripts/glow.ts",
     "sounds": "tsx scripts/sounds.ts"
   },
   "dependencies": {

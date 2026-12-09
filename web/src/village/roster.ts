@@ -9,13 +9,18 @@ export const MAYOR_CHARACTER = "sage";
 export const MESSENGER_CHARACTER = "courier";
 /** And the Tinkerer. */
 export const TINKER_CHARACTER = "tinker";
+/**
+ * The Lorekeeper has no portrait of his own yet, so he borrows the scribe's.
+ * It is not reserved: a scholar among the villagers may look like him.
+ */
+export const LOREKEEPER_CHARACTER = "scribe";
 const RESERVED = new Set([MAYOR_CHARACTER, MESSENGER_CHARACTER, TINKER_CHARACTER]);
-const RESIDENT_CHARACTER = { mayor: MAYOR_CHARACTER, messenger: MESSENGER_CHARACTER, tinker: TINKER_CHARACTER };
+const RESIDENT_CHARACTER = { mayor: MAYOR_CHARACTER, messenger: MESSENGER_CHARACTER, tinker: TINKER_CHARACTER, lorekeeper: LOREKEEPER_CHARACTER };
 
 /** Which permanent resident an agent is, if it is one. */
-export function residentRole(agent: Pick<Agent, "kind" | "agentType">): "mayor" | "messenger" | "tinker" | null {
+export function residentRole(agent: Pick<Agent, "kind" | "agentType">): "mayor" | "messenger" | "tinker" | "lorekeeper" | null {
   if (agent.kind !== "resident") return null;
-  return agent.agentType === "messenger" ? "messenger" : agent.agentType === "tinker" ? "tinker" : "mayor";
+  return agent.agentType === "messenger" ? "messenger" : agent.agentType === "tinker" ? "tinker" : agent.agentType === "lorekeeper" ? "lorekeeper" : "mayor";
 }
 
 /** Characters who work magic. They, and the Mayor, travel by portal rather than on foot. */

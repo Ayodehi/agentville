@@ -31,21 +31,29 @@ interface View {
   tasks: TaskRow[];
   messenger: { enabled: boolean; model: string; connections: { slack: { enabled: boolean; others: boolean }; teams: { enabled: boolean } }; slackSelf: string | null };
   tinker: { enabled: boolean; model: string; watch: boolean };
+  lorekeeper: { enabled: boolean; model: string; daily: boolean };
   tools: { at: number | null; total: number | null; found: number; refreshing: boolean; connectors: Connector[] };
   projects: Array<{ folder: string; name: string; source: "user" | "mayor" | "folder" }>;
 }
 
-type Tab = "mayor" | "tasks" | "messenger" | "tinker" | "village";
+type Tab = "mayor" | "tasks" | "messenger" | "tinker" | "lorekeeper" | "village";
 const TABS: Array<[Tab, string]> = [
   ["mayor", "Mayor"],
   ["tasks", "Tasks"],
   ["messenger", "Messenger"],
   ["tinker", "Tinkerer"],
+  ["lorekeeper", "Lorekeeper"],
   ["village", "Village"],
 ];
 const SOURCES = { user: "named by you", mayor: "named by the Mayor", folder: "the folder's name" };
 
+import { LOOKS } from "../../../shared/season.ts";
+import { WEATHERS } from "../../../shared/weather.ts";
 import { hubFetch } from "../key.ts";
+import { HELD_TIMES, loadHeld, saveHeld, type Held } from "./held.ts";
+
+const LOOK_NAME: Record<string, string> = { spring: "Spring", summer: "Summer", autumn: "Autumn", winter: "Winter", festive: "Winter, decorated" };
+const title = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -62,6 +70,8 @@ export class SettingsPanel {
   private confirming: string | null = null;
   private problem = "";
   private poll?: ReturnType<typeof setTimeout>;
+  /** Told when the season, weather or time of day to hold changes. */
+  onHeld?: (held: Held, changed: keyof Held | "all") => void;
 
   constructor(
     private root: HTMLElement,
@@ -174,10 +184,13 @@ export class SettingsPanel {
     if (this.problem) body.append(el("p", "problem", this.problem));
     if (!this.view) {
       if (!this.problem) body.append(el("p", "empty", "Reading the settings..."));
+      // What this browser holds the village at needs nothing from the hub.
+      if (this.tab === "village") this.heldSection(body);
     } else if (this.tab === "mayor") this.mayorTab(body, this.view);
     else if (this.tab === "tasks") this.tasksTab(body, this.view);
     else if (this.tab === "messenger") this.messengerTab(body, this.view);
     else if (this.tab === "tinker") this.tinkerTab(body, this.view);
+    else if (this.tab === "lorekeeper") this.lorekeeperTab(body, this.view);
     else this.villageTab(body, this.view);
 
     this.root.replaceChildren(head, tabs, body);
@@ -218,6 +231,52 @@ export class SettingsPanel {
     });
     row.append(el("strong", "", label), input);
     return row;
+  }
+
+  /** A drop-down whose first choice, "Automatic", clears it. */
+  private chooseRow(label: string, value: string | undefined, choices: Array<[string, string]>, change: (value: string | undefined) => void): HTMLElement {
+    const row = el("label", "setting field");
+    const choice = el("select");
+    for (const [id, name] of [["", "Automatic"], ...choices] as Array<[string, string]>) {
+      const option = el("option", "", name);
+      option.value = id;
+      option.selected = (value ?? "") === id;
+      choice.append(option);
+    }
+    choice.addEventListener("change", () => change(choice.value || undefined));
+    row.append(el("strong", "", label), choice);
+    return row;
+  }
+
+  /** The season, weather and time of day to hold the village at, kept in this browser. */
+  private heldSection(body: HTMLElement): void {
+    const held = loadHeld();
+    const set = <K extends keyof Held>(key: K, value: string | undefined): void => {
+      const next = { ...held };
+      if (value === undefined) delete next[key];
+      else next[key] = value as Held[K];
+      saveHeld(next);
+      this.onHeld?.(next, key);
+      this.render();
+    };
+    const head = el("div", "section-head");
+    head.append(el("h3", "", "Season, weather and time of day"));
+    if (Object.keys(held).length > 0) {
+      const clear = el("button", "", "Clear");
+      clear.type = "button";
+      clear.title = "Back to the calendar, the made-up weather and the clock";
+      clear.addEventListener("click", () => {
+        saveHeld({});
+        this.onHeld?.({}, "all");
+        this.render();
+      });
+      head.append(el("small", "", ""), clear);
+    }
+    body.append(head);
+    body.append(el("p", "where", "The village follows the calendar and the clock. Choose something here and it stays that way, in this browser, until you set it back to Automatic."));
+    body.append(this.chooseRow("Season", held.season, LOOKS.map((look) => [look, LOOK_NAME[look] ?? look]), (value) => set("season", value)));
+    body.append(this.chooseRow("Weather", held.weather, WEATHERS.map((weather) => [weather, title(weather)]), (value) => set("weather", value)));
+    body.append(this.chooseRow("Time of day", held.time, HELD_TIMES.map((time) => [time, title(time)]), (value) => set("time", value)));
   }
 
   // --- Tabs --------------------------------------------------------------------
@@ -433,6 +492,28 @@ export class SettingsPanel {
     }
   }
 
+  private lorekeeperTab(body: HTMLElement, view: View): void {
+    const lorekeeper = view.lorekeeper;
+    body.append(
+      this.toggleRow(
+        "The Lorekeeper lives here",
+        "He keeps the Chronicle and answers questions about it: how this week compares with last, which project fails most, what you are close to earning. He only reads: the village counts everything itself, with or without him, and he cannot change the book, message a villager or look outside the village.",
+        lorekeeper.enabled,
+        (on) => void this.send({ patch: { lorekeeper: { enabled: on } } }),
+      ),
+    );
+    if (!lorekeeper.enabled) return;
+    body.append(
+      this.textRow("Model", lorekeeper.model, (value) => void this.send({ patch: { lorekeeper: { model: value } } })),
+      this.toggleRow(
+        "Write a daily entry",
+        "Once a day is over he writes three or four sentences on it, shown at the top of the Chronicle. It is the only thing in the Chronicle a model writes.",
+        lorekeeper.daily,
+        (on) => void this.send({ patch: { lorekeeper: { daily: on } } }),
+      ),
+    );
+  }
+
   private tinkerTab(body: HTMLElement, view: View): void {
     const tinker = view.tinker;
     body.append(
@@ -532,5 +613,6 @@ export class SettingsPanel {
       list.append(item);
     }
     body.append(list);
+    this.heldSection(body);
   }
 }

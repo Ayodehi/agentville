@@ -16,7 +16,7 @@ import { flashPortal, lightPortal } from "./portal.ts";
 import { pickCharacter, residentRole, teleports } from "./roster.ts";
 import { labelOf } from "../../../shared/names.ts";
 import { firstFree, helperSpot } from "./spots.ts";
-import { MAYOR_POST, MESSENGER_POST, TINKER_POST, PLAZA, STROLL_SPOTS, VILLAGE_GATE, type BuildingId } from "./villageData.ts";
+import { LOREKEEPER_POST, MAYOR_POST, MESSENGER_POST, TINKER_POST, PLAZA, STROLL_SPOTS, VILLAGE_GATE, type BuildingId } from "./villageData.ts";
 import { newStroll, stepStroll, type Stroll } from "./wander.ts";
 import { FAR_PORTAL_MS, NEAR_PORTAL_MS, warpAt, worthWarping } from "./warp.ts";
 import type { WalkGrid } from "./walkGrid.ts";
@@ -100,7 +100,7 @@ export class Residents {
   /** Dust at the heels of anyone sprinting. */
   private dust: Phaser.GameObjects.Particles.ParticleEmitter;
   /** Set by the page: told when something worth a sound happens, and where. */
-  onEvent?: (kind: "arrive" | "summon" | "report" | "finish" | "error" | "warp" | "emerge", at: Point) => void;
+  onEvent?: (kind: "arrive" | "summon" | "report" | "finish" | "error" | "warp" | "emerge" | "honour", at: Point) => void;
 
   constructor(
     private scene: Phaser.Scene,
@@ -158,6 +158,11 @@ export class Residents {
           resident.said = { text: plainText(message.item.text).replace(/\s+/g, " "), until: Date.now() + SAID_MS };
           this.refresh(resident);
           this.scene.time.delayedCall(SAID_MS + 50, () => resident.body.active && this.refresh(resident));
+        }
+        if (resident && message.item.kind === "honour") {
+          // Held a little longer than other signs, and shown after the tick of the turn that earned it.
+          this.scene.time.delayedCall(700, () => resident.body.active && resident.emote.flash("honour", 4200));
+          this.onEvent?.("honour", resident.mover);
         }
         if (resident && message.item.kind === "error") this.onEvent?.("error", resident.mover);
         if (resident && message.item.kind === "finish" && resident.agent.kind === "main") this.onEvent?.("finish", resident.mover);
@@ -306,7 +311,7 @@ export class Residents {
     const held = resident.errandHeld?.building ?? null;
     const building = visiting ? null : held;
     const key = visiting ? `visit:${visited!.agent.id}` : (building ?? "post");
-    const spot = visiting ? helperSpot(visited!.mover.target, 1) : building ? this.spots.claim(agent.id, building) : residentRole(agent) === "tinker" ? TINKER_POST : MAYOR_POST;
+    const spot = visiting ? helperSpot(visited!.mover.target, 1) : building ? this.spots.claim(agent.id, building) : residentRole(agent) === "tinker" ? TINKER_POST : residentRole(agent) === "lorekeeper" ? LOREKEEPER_POST : MAYOR_POST;
     const moved = Math.hypot(spot.x - mover.target.x, spot.y - mover.target.y) > 24;
     if (resident.errand !== key || (visiting && moved)) {
       resident.errand = key;
@@ -365,12 +370,30 @@ export class Residents {
     sprite.setScale(fullScale * (0.4 + 0.6 * shown), fullScale * shown).setAlpha(shown);
     if (sprite instanceof Phaser.GameObjects.Sprite) {
       if (shown < 1) sprite.setTint(0x9fdcff);
-      else sprite.clearTint();
+      else this.shade(resident);
     }
     if (!moment.done) return;
     resident.warp = undefined;
     warp.after?.();
   }
+
+  /** What villagers are tinted after dark: a share of the night's blue, so they dim with the village but stay easy to see. */
+  private nightTint = 0xffffff;
+
+  /** Dim the villagers for the hour. Their names and bubbles are left as they are. */
+  setNightTint(tint: number): void {
+    this.nightTint = tint;
+    for (const resident of this.residents.values()) if (!resident.warp) this.shade(resident);
+  }
+
+  private shade(resident: Resident): void {
+    if (!(resident.sprite instanceof Phaser.GameObjects.Sprite)) return;
+    if (this.nightTint === 0xffffff) resident.sprite.clearTint();
+    else resident.sprite.setTint(this.nightTint);
+  }
+
+  /** What the village has built so far: the stroll spots there are open. */
+  built = new Set<string>();
 
   /** An idle main session at the tavern takes strolls round the village and comes back. */
   private wander(resident: Resident, now: number): void {
@@ -382,6 +405,8 @@ export class Residents {
     for (const other of this.residents.values()) {
       if (other !== resident && !other.gone && other.stroll?.spot != null) taken.add(other.stroll.spot);
     }
+    // A spot at something not yet built is as good as taken.
+    STROLL_SPOTS.forEach((spot, index) => spot.work && !this.built.has(spot.work) && taken.add(index));
     const next = stepStroll(resident.stroll, now, mover.moving, STROLL_SPOTS.length, taken);
     if (next === null) return;
     if (next === "home") return mover.follow(findPath(this.grid, mover, this.spots.claim(agent.id, "tavern")), "up", true);
@@ -513,6 +538,7 @@ export class Residents {
       gone: false,
     };
     this.residents.set(agent.id, resident);
+    this.shade(resident);
     this.noteWork(resident);
 
     // Where it starts: a helper beside its parent; a session seen starting walks in
@@ -523,7 +549,7 @@ export class Residents {
       start = helperSpot(parent.mover, slot);
       resident.decision.committed = "party";
     } else if (agent.kind === "resident") {
-      start = residentRole(agent) === "messenger" ? MESSENGER_POST : residentRole(agent) === "tinker" ? TINKER_POST : MAYOR_POST;
+      start = residentRole(agent) === "messenger" ? MESSENGER_POST : residentRole(agent) === "tinker" ? TINKER_POST : residentRole(agent) === "lorekeeper" ? LOREKEEPER_POST : MAYOR_POST;
       resident.errand = "post";
       resident.mover.direction = "down";
     } else if (announce) {

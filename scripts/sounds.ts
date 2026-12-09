@@ -17,6 +17,8 @@ interface Sound {
   prompt: string;
   /** For a loop: the building (or "pond") it is heard near. None means everywhere. */
   place?: string;
+  weather?: string;
+  time?: string;
 }
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -53,7 +55,7 @@ async function request(sound: Sound, key: string): Promise<Buffer> {
 function writeManifest(): void {
   const made = sounds
     .filter((sound) => existsSync(fileOf(sound)))
-    .map(({ id, kind, seconds, place }) => ({ id, kind, seconds, ...(place ? { place } : {}) }));
+    .map(({ id, kind, seconds, place, weather, time }) => ({ id, kind, seconds, ...(place ? { place } : {}), ...(weather ? { weather } : {}), ...(time ? { time } : {}) }));
   writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ sounds: made }, null, 2)}\n`);
   console.log(`manifest: ${made.length} of ${sounds.length} sounds`);
 }

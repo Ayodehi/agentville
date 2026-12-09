@@ -40,6 +40,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseMessenger, type MessengerConfig } from "./messenger.ts";
 import { parseTinker, type TinkerConfig } from "./tinker.ts";
+import { parseLorekeeper, type LorekeeperConfig } from "./lorekeeper.ts";
 import { parseMayor, type MayorConfig } from "./residents.ts";
 
 export interface Environment {
@@ -63,6 +64,8 @@ export interface Environment {
   messenger: MessengerConfig;
   /** The permanent resident issues are reported to; off unless enabled. */
   tinker?: TinkerConfig;
+  /** The permanent resident who keeps the Chronicle and answers questions about it; off unless enabled. */
+  lorekeeper?: LorekeeperConfig;
 }
 
 /** A folder as shown to the user: with ~ for their home folder. */
@@ -90,7 +93,7 @@ export function parseEnvironments(raw: unknown): Environment[] {
   if (!Array.isArray(list) || list.length === 0) throw new Error('"environments" must be a non-empty list');
   const seen = new Set<string>();
   const parsed = list.map((entry: Record<string, unknown>, index): Environment => {
-    const { id, name, configDir, log, mayor, messenger, tinker, engine, home, options, village, quietMinutes } = entry ?? {};
+    const { id, name, configDir, log, mayor, messenger, tinker, lorekeeper, engine, home, options, village, quietMinutes } = entry ?? {};
     if (typeof id !== "string" || !/^[a-z0-9-]+$/.test(id)) throw new Error(`environment ${index + 1}: "id" must be lower-case letters, digits or hyphens`);
     if (seen.has(id)) throw new Error(`environment id "${id}" is used twice`);
     seen.add(id);
@@ -116,7 +119,7 @@ export function parseEnvironments(raw: unknown): Environment[] {
       };
     }
     if (typeof configDir !== "string" || !configDir) throw new Error(`environment "${id}": "configDir" is required`);
-    return { id, name: typeof name === "string" && name ? name : id, configDir: expand(configDir), log: log !== false, mayor: parseMayor(mayor, id), messenger: parseMessenger(messenger, id), tinker: parseTinker(tinker, id) };
+    return { id, name: typeof name === "string" && name ? name : id, configDir: expand(configDir), log: log !== false, mayor: parseMayor(mayor, id), messenger: parseMessenger(messenger, id), tinker: parseTinker(tinker, id), ...(lorekeeper !== undefined ? { lorekeeper: parseLorekeeper(lorekeeper, id) } : {}) };
   });
   for (const environment of parsed) {
     const host = environment.village === undefined ? undefined : parsed.find((candidate) => candidate.id === environment.village);
